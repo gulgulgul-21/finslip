@@ -82,19 +82,23 @@ class _LockScreenState extends State<LockScreen> {
               Column(
                 children: [
                   Container(
-                    width: 68,
-                    height: 68,
+                    width: 64,
+                    height: 64,
                     decoration: BoxDecoration(
-                      gradient: AppColors.heroDarkGradient,
-                      borderRadius: BorderRadius.circular(22),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkSurfaceElevated
+                          : AppColors.lightSurfaceElevated,
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.4),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.darkBorder
+                            : AppColors.lightBorder,
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.lock_outline_rounded,
-                      color: AppColors.primary,
-                      size: 32,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      size: 28,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -126,12 +130,14 @@ class _LockScreenState extends State<LockScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: filled
-                              ? (_hasError ? AppColors.expense : AppColors.primary)
+                              ? (_hasError
+                                  ? AppColors.expense
+                                  : Theme.of(context).colorScheme.primary)
                               : Colors.transparent,
                           border: Border.all(
                             color: _hasError
                                 ? AppColors.expense
-                                : AppColors.primary,
+                                : Theme.of(context).colorScheme.primary,
                             width: 2,
                           ),
                         ),
@@ -163,8 +169,11 @@ class _LockScreenState extends State<LockScreen> {
                         child: provider.biometricEnabled
                             ? IconButton(
                                 onPressed: _tryBiometrics,
-                                icon: const Icon(Icons.fingerprint_rounded,
-                                    size: 32, color: AppColors.primary),
+                                icon: Icon(
+                                  Icons.fingerprint_rounded,
+                                  size: 32,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
                               )
                             : const SizedBox.shrink(),
                       ),

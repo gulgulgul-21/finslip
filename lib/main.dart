@@ -189,13 +189,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
           );
         },
-        backgroundColor: AppColors.primary,
-        foregroundColor: const Color(0xFF042F2E),
-        elevation: 4,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+        elevation: 2,
         icon: const Icon(Icons.add_rounded, size: 22),
         label: Text(
           s.t('จดบันทึก', 'Add'),
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       bottomNavigationBar: NavigationBar(

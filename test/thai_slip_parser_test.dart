@@ -111,6 +111,33 @@ Ref: KTB20261115001122
       expect(parsed.transactionDate.day, 15);
     });
 
+    test('detects Thai-language K PLUS slip even when Latin OCR drops all Thai words and QR is missing',
+        () {
+      // Simulates actual ML Kit Latin OCR output on a Thai-language K PLUS slip
+      const latinOnlyOcr = '''
+27 69 14:32
+xxx-x-x1234-x
+xxx-x-x9876-x
+0142512271432887766
+1,250 .00 un
+0.00 un
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: latinOnlyOcr,
+        albumName: 'Recent',
+        imageWidth: 1080,
+        imageHeight: 1920,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.amount, closeTo(1250.00, 0.001));
+      expect(parsed.bankCode, '004');
+      expect(parsed.suggestedAccountId, 'acc_kbank');
+      expect(parsed.slipRefId, '0142512271432887766');
+    });
+
     test('rejects ordinary non-slip photos with no amount or slip indicators',
         () {
       const ocr = 'Happy Birthday! Welcome to Chiang Mai Cafe';

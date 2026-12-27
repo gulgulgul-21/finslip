@@ -38,9 +38,11 @@ jobs:
 
       - name: Prepare named APK files
         run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "APP_VERSION=v${VERSION}" >> "$GITHUB_ENV"
           mkdir -p release-apks
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-apks/FinSlip-v1.0.0-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-apks/FinSlip-v1.0.0-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-apks/FinSlip-v${VERSION}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-apks/FinSlip-v${VERSION}-armeabi-v7a.apk"
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
@@ -48,27 +50,32 @@ jobs:
           name: finslip-android-apks
           path: release-apks/*.apk
 
-      - name: Publish GitHub Release v1.0.0
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF_TYPE}"
-          if [ "$TAG" = "tag" ]; then
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             RELEASE_TAG="${GITHUB_REF_NAME}"
           else
-            RELEASE_TAG="v1.0.0"
+            RELEASE_TAG="${APP_VERSION}"
           fi
 
-          NOTES="### ดาวน์โหลดและติดตั้งบนมือถือ Android (คลิกเดียว)
-          - **มือถือ Android รุ่นปัจจุบัน (64-bit / แนะนำ):** ดาวน์โหลด \`FinSlip-v1.0.0-arm64-v8a.apk\`
-          - **มือถือ Android รุ่นเก่า (32-bit):** ดาวน์โหลด \`FinSlip-v1.0.0-armeabi-v7a.apk\`
+          NOTES="### FinSlip ${RELEASE_TAG} — Minimal UI & Upgraded Offline Slip Scanner
+          - **ดีไซน์ใหม่แบบ Pure Minimal (สว่าง-ขาว-ดำสะอาดตา + โหมดมืด Zinc Neutral ไม่มีโทนเขียวดำ)**
+          - **อัปเกรดระบบสแกนสลิปธนาคารไทย**:
+            - แก้ปัญหา MediaStore filter บน Android ที่ข้ามไฟล์สลิปจากแอปธนาคาร
+            - เพิ่มระบบ **Skia MiniQR Crop Booster** ซูมครอปมุมล่างของสลิปเพื่ออ่าน QR ธนาคารไทยได้แม่นยำขึ้น
+            - เพิ่มตัวตรวจจับโครงสร้างสลิปภาษาไทย (เลขบัญชี xxx, ค่าธรรมเนียม 0.00, Ref ID, รูปแบบยอดเงิน)
+            - เพิ่มปุ่ม **ล้างแคชแล้วสแกนซ้ำทั้งหมด (Force Rescan)** และแสดงสถิติผลการสแกนจริง
 
-          **วิธีติดตั้ง:** แตะไฟล์ APK ที่ดาวน์โหลด → เปิด *อนุญาตจากแหล่งนี้ (Install unknown apps)* → กด **ติดตั้ง (Install)**"
+          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับเวอร์ชันเดิมได้ทันที)
+          - **มือถือ Android 64-bit (แนะนำ):** \`FinSlip-${RELEASE_TAG}-arm64-v8a.apk\`
+          - **มือถือ Android รุ่นเก่า 32-bit:** \`FinSlip-${RELEASE_TAG}-armeabi-v7a.apk\`"
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             gh release create "$RELEASE_TAG" release-apks/*.apk \
-              --title "FinSlip $RELEASE_TAG — Android APK" \
+              --title "FinSlip $RELEASE_TAG — Minimal UI & Slip Scanner Fix" \
               --notes "$NOTES"
           fi

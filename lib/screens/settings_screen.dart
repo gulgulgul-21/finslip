@@ -481,12 +481,12 @@ class SettingsScreen extends StatelessWidget {
                     underline: const SizedBox.shrink(),
                     items: [
                       DropdownMenuItem(
-                        value: ThemeMode.dark,
-                        child: Text(s.t('โหมดมืดหรูหรา', 'Dark')),
+                        value: ThemeMode.light,
+                        child: Text(s.t('สว่าง Minimal', 'Light Minimal')),
                       ),
                       DropdownMenuItem(
-                        value: ThemeMode.light,
-                        child: Text(s.t('โหมดสว่าง', 'Light')),
+                        value: ThemeMode.dark,
+                        child: Text(s.t('มืด Minimal', 'Dark Minimal')),
                       ),
                       DropdownMenuItem(
                         value: ThemeMode.system,

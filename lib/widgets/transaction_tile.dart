@@ -111,7 +111,9 @@ class TransactionTile extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.14),
+                              color: isDark
+                                  ? AppColors.darkSurfaceElevated
+                                  : AppColors.lightSurfaceElevated,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Row(
@@ -120,15 +122,17 @@ class TransactionTile extends StatelessWidget {
                                 Icon(
                                   Icons.qr_code_scanner_rounded,
                                   size: 11,
-                                  color: theme.colorScheme.primary,
+                                  color: theme.colorScheme.onSurface
+                                      .withValues(alpha: 0.7),
                                 ),
                                 const SizedBox(width: 3),
                                 Text(
                                   'SLIP',
                                   style: TextStyle(
                                     fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.7),
                                     letterSpacing: 0.5,
                                   ),
                                 ),

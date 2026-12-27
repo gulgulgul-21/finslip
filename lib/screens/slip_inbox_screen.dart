@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/seed_data.dart';
@@ -10,6 +10,7 @@ import '../models/category_model.dart';
 import '../models/pending_slip_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
+import '../services/slip_scanner_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
 import '../widgets/slip_image_viewer.dart';
@@ -23,20 +24,22 @@ class SlipInboxScreen extends StatefulWidget {
 
 class _SlipInboxScreenState extends State<SlipInboxScreen> {
   final _picker = ImagePicker();
+  DeviceScanSummary? _lastSummary;
 
-  Future<void> _runDeviceScan() async {
+  Future<void> _runDeviceScan({bool forceRescan = false}) async {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
-    final summary = await provider.scanDeviceForSlips();
+    final summary = await provider.scanDeviceForSlips(forceRescan: forceRescan);
     if (!mounted) return;
+    setState(() => _lastSummary = summary);
 
     if (summary.permissionDenied) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             s.t(
-              'กรุณาอนุญาตสิทธิ์เข้าถึงรูปภาพเพื่อให้แอปอ่านสลิปในเครื่องอัตโนมัติ',
-              'Please allow photo library access to auto-scan slips.',
+              'กรุณาอนุญาตสิทธิ์เข้าถึงรูปภาพ (Allow all photos) เพื่อให้แอปอ่านสลิปในเครื่องได้',
+              'Please allow photo library access to scan slips on device.',
             ),
           ),
         ),
@@ -44,17 +47,21 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
       return;
     }
 
+    final errorHint =
+        summary.lastError != null ? ' • Error: ${summary.lastError}' : '';
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 4),
         content: Text(
           summary.slipsFound > 0
               ? s.t(
-                  'พบสลิปใหม่ ${summary.slipsFound} รายการ (ตรวจ ${summary.imagesChecked} รูป)',
-                  'Found ${summary.slipsFound} new slip(s) (checked ${summary.imagesChecked} photos)',
+                  'พบสลิปใหม่ ${summary.slipsFound} รายการ (ตรวจ ${summary.imagesChecked} รูป, อ่าน QR ${summary.qrDecodedCount})',
+                  'Found ${summary.slipsFound} slip(s) (checked ${summary.imagesChecked}, QR ${summary.qrDecodedCount})',
                 )
               : s.t(
-                  'ไม่พบสลิปใหม่ (ตรวจ ${summary.imagesChecked} รูป, ข้ามที่เคยสแกน ${summary.skippedAlreadyScanned} รูป)',
-                  'No new slips found (checked ${summary.imagesChecked}, skipped ${summary.skippedAlreadyScanned})',
+                  'ไม่พบสลิปใหม่ (อัลบั้ม ${summary.albumsFound}, ตรวจ ${summary.imagesChecked} รูป, ข้ามเดิม ${summary.skippedAlreadyScanned})$errorHint',
+                  'No new slips (albums ${summary.albumsFound}, checked ${summary.imagesChecked}, skipped ${summary.skippedAlreadyScanned})$errorHint',
                 ),
         ),
       ),
@@ -76,7 +83,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          s.t('สแกนสลิปเพิ่ม $added รายการแล้ว', 'Scanned $added slip(s) offline'),
+          s.t('สแกนสลิปเพิ่ม $added รายการแล้ว', 'Scanned $added slip(s)'),
         ),
       ),
     );
@@ -133,7 +140,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.t('แก้ไขข้อมูลสลิปก่อนบันทึก', 'Review & Edit Slip'),
+                    s.t('ตรวจสอบและแก้ไขสลิป', 'Review & Edit Slip'),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -264,6 +271,10 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
     final s = provider.strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final subtleSurface =
+        isDark ? AppColors.darkSurfaceElevated : AppColors.lightSurfaceElevated;
 
     return Scaffold(
       appBar: AppBar(
@@ -289,175 +300,177 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
         children: [
-          // Offline Scanner Control Hero Card
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: isDark
-                  ? AppColors.heroDarkGradient
-                  : AppColors.heroLightGradient,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.35),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.qr_code_scanner_rounded,
-                        color: AppColors.primary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.t('อ่านสลิปในเครื่องอัตโนมัติ 100% Offline',
-                                '100% Offline On-Device Slip Engine'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            s.t(
-                              'รองรับ ML Kit OCR + PromptPay MiniQR ข้อมูลไม่ออกนอกเครื่อง',
-                              'ML Kit OCR + PromptPay MiniQR • Zero cloud upload',
-                            ),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (provider.isScanningSlips) ...[
-                  LinearProgressIndicator(
-                    value: provider.scanProgressTotal > 0
-                        ? provider.scanProgressChecked /
-                            provider.scanProgressTotal
-                        : null,
-                    borderRadius: BorderRadius.circular(8),
-                    color: AppColors.primary,
-                    backgroundColor: Colors.white12,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${s.scanningSlips} (${provider.scanProgressChecked}/${provider.scanProgressTotal})',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ] else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _runDeviceScan,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: const Color(0xFF042F2E),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: Text(
-                        s.scanDeviceSlips,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
+          // Clean Minimal Scanner Control Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickManualSlips,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white24),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: const Icon(Icons.photo_library_outlined,
-                              size: 16),
-                          label: Text(
-                            s.t('เลือกรูปสลิปเอง', 'Pick Photos'),
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: subtleSurface,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 22,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _captureCameraSlip,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white24),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.t('อ่านสลิปในเครื่องอัตโนมัติ (Offline)',
+                                  'On-Device Offline Slip Scanner'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
                             ),
-                          ),
-                          icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                          label: Text(
-                            s.t('ถ่ายใบเสร็จ', 'Camera'),
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.t(
+                                'ML Kit OCR + ระบบครอปซูมอ่าน MiniQR ธนาคารไทย',
+                                'ML Kit OCR + Enhanced MiniQR Crop Decoder',
+                              ),
+                              style: TextStyle(
+                                color: secondaryText,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  if (provider.isScanningSlips) ...[
+                    LinearProgressIndicator(
+                      value: provider.scanProgressTotal > 0
+                          ? provider.scanProgressChecked /
+                              provider.scanProgressTotal
+                          : null,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${s.scanningSlips} (${provider.scanProgressChecked}/${provider.scanProgressTotal})',
+                      style: TextStyle(color: secondaryText, fontSize: 12),
+                    ),
+                  ] else ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _runDeviceScan(forceRescan: false),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        icon: const Icon(Icons.search_rounded, size: 18),
+                        label: Text(
+                          s.scanDeviceSlips,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickManualSlips,
+                            icon: const Icon(Icons.photo_library_outlined,
+                                size: 16),
+                            label: Text(
+                              s.t('เลือกรูปสลิป', 'Pick Photos'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _captureCameraSlip,
+                            icon: const Icon(Icons.camera_alt_outlined,
+                                size: 16),
+                            label: Text(
+                              s.t('ถ่ายใบเสร็จ', 'Camera'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => _runDeviceScan(forceRescan: true),
+                        icon: const Icon(Icons.refresh_rounded, size: 15),
+                        label: Text(
+                          s.t('ล้างแคชแล้วสแกนซ้ำทั้งหมด', 'Force Rescan All'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_lastSummary != null) ...[
+                    const Divider(height: 16),
+                    Text(
+                      s.t(
+                        'ผลล่าสุด: พบ ${_lastSummary!.albumsFound} อัลบั้ม • ตรวจ ${_lastSummary!.imagesChecked} รูป • เจอสลิป ${_lastSummary!.slipsFound} • อ่าน QR ${_lastSummary!.qrDecodedCount}',
+                        'Last scan: ${_lastSummary!.albumsFound} albums • ${_lastSummary!.imagesChecked} checked • ${_lastSummary!.slipsFound} slips • ${_lastSummary!.qrDecodedCount} QR',
+                      ),
+                      style: TextStyle(fontSize: 11.5, color: secondaryText),
+                    ),
+                    if (_lastSummary!.lastError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Debug: ${_lastSummary!.lastError}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.expense,
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
 
           const SizedBox(height: 14),
 
-          // Supported Thai Banks Strip
+          // Minimal Supported Thai Banks Strip
           SizedBox(
-            height: 34,
+            height: 32,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: SeedData.thaiBanks.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
               itemBuilder: (_, i) {
                 final bank = SeedData.thaiBanks[i];
-                final color = Color(bank.colorValue);
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: color.withValues(alpha: 0.35)),
+                    color: subtleSurface,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     bank.shortName,
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: color,
+                      fontWeight: FontWeight.w600,
+                      color: secondaryText,
                     ),
                   ),
                 );
@@ -481,12 +494,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
               Text(
                 s.t('ย้อนหลัง ${provider.scanLookbackDays} วัน',
                     'Last ${provider.scanLookbackDays} days'),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.lightTextSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: secondaryText),
               ),
             ],
           ),
@@ -499,31 +507,26 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                 child: Column(
                   children: [
                     Icon(
-                      Icons.verified_rounded,
-                      size: 48,
-                      color: AppColors.primary.withValues(alpha: 0.7),
+                      Icons.check_circle_outline_rounded,
+                      size: 44,
+                      color: secondaryText,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      s.t('ไม่มีสลิปค้างตรวจสอบ', 'All Caught Up!'),
+                      s.t('ไม่มีสลิปค้างตรวจสอบ', 'All Caught Up'),
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       s.t(
-                        'กดปุ่มด้านบนเพื่อสแกนหาสลิปใหม่จากโฟลเดอร์ธนาคารในเครื่อง หรือแชร์สลิปจากแอปธนาคารมาที่ FinSlip ได้ทันที',
-                        'Tap above to scan bank slip folders on your device, or share a slip directly from your banking app into FinSlip.',
+                        'กด "สแกนหาสลิปใหม่ในเครื่อง" หรือ "เลือกรูปสลิป" ด้านบน และคุณสามารถกด "แชร์" สลิปจากแอปธนาคารมาที่ FinSlip ได้ทันที',
+                        'Tap "Scan Device for Slips" or "Pick Photos" above, or share a slip directly from your banking app into FinSlip.',
                       ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.lightTextSecondary,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: secondaryText),
                     ),
                   ],
                 ),
@@ -545,10 +548,14 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
   ) {
     final s = provider.strings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final subtleSurface =
+        isDark ? AppColors.darkSurfaceElevated : AppColors.lightSurfaceElevated;
+
     final cat = provider.categoryMap[slip.suggestedCategoryId];
     final acc = provider.accountMap[slip.suggestedAccountId];
     final bankInfo = SeedData.bankByCode(slip.bankCode);
-    final bankColor = Color(bankInfo?.colorValue ?? 0xFF10B981);
     final hasFile =
         slip.imagePath.isNotEmpty && File(slip.imagePath).existsSync();
 
@@ -572,7 +579,8 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                             imagePath: slip.imagePath,
                             title: slip.bankName,
                             subtitle: slip.slipRefId,
-                            rawOcrText: slip.rawOcrText,
+                            rawOcrText:
+                                '${slip.rawQrPayload != null ? "QR: ${slip.rawQrPayload}\n\n" : ""}${slip.rawOcrText}',
                           ),
                         ),
                       );
@@ -581,19 +589,16 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       width: 60,
                       height: 76,
                       decoration: BoxDecoration(
-                        color: bankColor.withValues(alpha: 0.14),
+                        color: subtleSurface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: bankColor.withValues(alpha: 0.35),
-                        ),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: hasFile
                           ? Image.file(File(slip.imagePath), fit: BoxFit.cover)
                           : Icon(
                               Icons.receipt_long_rounded,
-                              color: bankColor,
-                              size: 28,
+                              color: secondaryText,
+                              size: 26,
                             ),
                     ),
                   ),
@@ -610,37 +615,26 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: bankColor.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(8),
+                                color: subtleSurface,
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 bankInfo?.shortName ??
                                     slip.bankName ??
                                     'SLIP',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: bankColor,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '${(slip.confidence * 100).round()}%',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
-                                ),
+                            Text(
+                              '${(slip.confidence * 100).round()}%',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: secondaryText,
                               ),
                             ),
                             if (slip.isPossibleDuplicate) ...[
@@ -648,18 +642,17 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 7,
-                                  vertical: 3,
+                                  vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color:
-                                      AppColors.warning.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: AppColors.warning.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   s.t('อาจซ้ำ', 'DUP'),
                                   style: const TextStyle(
                                     fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     color: AppColors.warning,
                                   ),
                                 ),
@@ -693,12 +686,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                         Text(
                           '${s.formatDate(slip.transactionDate)} ${s.formatTime(slip.transactionDate)}'
                           '${slip.slipRefId != null ? ' • Ref ${slip.slipRefId!.substring(0, slip.slipRefId!.length > 10 ? 10 : slip.slipRefId!.length)}…' : ''}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.lightTextSecondary,
-                          ),
+                          style: TextStyle(fontSize: 11.5, color: secondaryText),
                         ),
                       ],
                     ),
@@ -762,16 +750,9 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       }
                       await provider.approvePendingSlip(slip);
                     },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: const Color(0xFF042F2E),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.check_rounded, size: 18),
+                    icon: const Icon(Icons.check_rounded, size: 17),
                     label: Text(
-                      s.t('ยืนยันบันทึก', 'Approve'),
+                      s.t('บันทึก', 'Approve'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),

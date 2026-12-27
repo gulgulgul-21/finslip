@@ -53,16 +53,18 @@ class ParsedSlipData {
 
 /// Pure-Dart offline parser for Thai bank slips combining:
 /// 1. Bank of Thailand MiniQR EMVCo TLV decoding (100% deterministic bank + Ref ID)
-/// 2. Multi-bank OCR text heuristics (amount, date/time with BE conversion, merchant, ref)
+/// 2. Multi-bank OCR heuristics tuned for BOTH Thai-language and English slips
+///    (handles Latin ML Kit output on Thai slips via structural fingerprints:
+///    masked account numbers, 0.00 fee pairs, ref IDs, time + currency formats)
 /// 3. Smart auto-categorization & wallet matching
 class ThaiSlipParser {
   /// Parses a Bank of Thailand MiniQR slip verification payload or PromptPay QR.
   static MiniQrResult? parseQrPayload(String? payload) {
-    if (payload == null || payload.trim().length < 16) return null;
-    final clean = payload.trim();
+    if (payload == null) return null;
+    final clean = payload.replaceAll(RegExp(r'[\r\n\t]'), '').trim();
+    if (clean.length < 16) return null;
 
     final topTlv = _parseTlv(clean);
-    if (topTlv.isEmpty) return null;
 
     // Standard Thai Bank Slip Verification MiniQR:
     // Tag 00 contains nested TLV:
@@ -82,6 +84,24 @@ class ThaiSlipParser {
           rawPayload: clean,
         );
       }
+    }
+
+    // Resilient fallback regex for Bank of Thailand MiniQR in case of minor padding
+    final botMatch = RegExp(r'00060000010103(\d{3})02(\d{2})([A-Za-z0-9\-]+)')
+        .firstMatch(clean);
+    if (botMatch != null) {
+      final bankCode = botMatch.group(1)!;
+      final refLen = int.tryParse(botMatch.group(2)!) ?? 0;
+      final rest = botMatch.group(3)!;
+      final refId = (refLen > 0 && refLen <= rest.length)
+          ? rest.substring(0, refLen)
+          : rest;
+      return MiniQrResult(
+        isThaiBankSlipQr: true,
+        bankCode: bankCode,
+        transRef: refId,
+        rawPayload: clean,
+      );
     }
 
     // Fallback: PromptPay EMVCo payment QR (Tag 00 = "01", Tag 54 = Amount)
@@ -117,16 +137,20 @@ class ThaiSlipParser {
     return result;
   }
 
-  /// Main parsing pipeline combining QR payload, OCR text, folder name, and file date.
+  /// Main parsing pipeline combining QR payload, OCR text, image dimensions,
+  /// album name, and file date.
   static ParsedSlipData parse({
     required String ocrText,
     List<String> qrPayloads = const [],
     String? albumName,
     DateTime? fallbackDate,
+    int? imageWidth,
+    int? imageHeight,
     List<MerchantRuleModel> merchantRules = const [],
     List<AccountModel> accounts = const [],
   }) {
-    final lowerOcr = ocrText.toLowerCase();
+    final normalizedOcr = _normalizeOcrText(ocrText);
+    final lowerOcr = normalizedOcr.toLowerCase();
     final lowerAlbum = (albumName ?? '').toLowerCase();
 
     // 1. Decode any QR payloads found on the image
@@ -142,7 +166,10 @@ class ThaiSlipParser {
       }
     }
 
-    // 2. Identify Bank (Priority: MiniQR bank code -> OCR keywords -> Album hint)
+    // 2. Extract Reference ID early (also helps identify bank if OCR missed logo)
+    final refId = miniQr?.transRef ?? _extractRefId(normalizedOcr);
+
+    // 3. Identify Bank (Priority: MiniQR -> OCR keywords -> Album -> Ref pattern)
     ThaiBankInfo? bankInfo;
     if (miniQr?.bankCode != null) {
       bankInfo = SeedData.bankByCode(miniQr!.bankCode);
@@ -163,33 +190,56 @@ class ThaiSlipParser {
         }
       }
     }
+    bankInfo ??= _inferBankFromRefId(refId);
 
-    // 3. Extract Transaction Amount
-    final amount = _extractAmount(ocrText) ?? miniQr?.qrAmount ?? 0.0;
-
-    // 4. Extract Reference ID
-    final refId = miniQr?.transRef ?? _extractRefId(ocrText);
+    // 4. Extract Transaction Amount (resilient to Thai OCR noise)
+    final amount = _extractAmount(normalizedOcr) ?? miniQr?.qrAmount ?? 0.0;
 
     // 5. Extract Date & Time (with Buddhist Era -> Gregorian support)
-    final txDate = _extractDateTime(ocrText) ?? fallbackDate ?? DateTime.now();
+    final txDate =
+        _extractDateTime(normalizedOcr) ?? fallbackDate ?? DateTime.now();
 
     // 6. Extract Merchant / Recipient
-    final merchant = _extractMerchant(ocrText, merchantRules);
+    final merchant = _extractMerchant(normalizedOcr, merchantRules);
 
-    // 7. Determine if this image is genuinely a bank slip + calculate confidence
+    // 7. Structural Thai Bank Slip Fingerprints (critical for Thai-language slips
+    //    where ML Kit Latin OCR reads digits, masked accounts, times, and 0.00 fee
+    //    even without Thai script!)
+    final hasMaskedAccount = _hasMaskedAccountPattern(normalizedOcr);
+    final hasZeroFee = _hasZeroFeePattern(normalizedOcr);
+    final hasTime = _hasTimePattern(normalizedOcr);
+    final hasSlipKeywords = _hasSlipKeywords(lowerOcr);
+    final isKnownBankAlbum = _isKnownBankAlbum(lowerAlbum);
+    final isPortraitSlipShape = imageWidth != null &&
+        imageHeight != null &&
+        imageWidth > 0 &&
+        imageHeight > 0 &&
+        (imageHeight / imageWidth) >= 1.1 &&
+        (imageHeight / imageWidth) <= 3.2;
+
     double confidence = 0.0;
-    if (miniQr != null && miniQr.isThaiBankSlipQr) confidence += 0.55;
-    if (bankInfo != null) confidence += 0.20;
+    if (miniQr != null && miniQr.isThaiBankSlipQr) confidence += 0.60;
+    if (bankInfo != null) confidence += 0.22;
     if (amount > 0) confidence += 0.20;
-    if (refId != null && refId.isNotEmpty) confidence += 0.10;
-    if (_hasSlipKeywords(lowerOcr)) confidence += 0.15;
-    if (_isKnownBankAlbum(lowerAlbum)) confidence += 0.15;
+    if (hasMaskedAccount) confidence += 0.28;
+    if (hasZeroFee && amount > 0) confidence += 0.18;
+    if (refId != null && refId.isNotEmpty) confidence += 0.15;
+    if (hasSlipKeywords) confidence += 0.18;
+    if (isKnownBankAlbum) confidence += 0.25;
+    if (hasTime && amount > 0) confidence += 0.08;
+    if (isPortraitSlipShape && amount > 0) confidence += 0.05;
     confidence = confidence.clamp(0.0, 1.0);
 
-    final isLikelySlip = (miniQr?.isThaiBankSlipQr == true && amount > 0) ||
-        (miniQr?.isThaiBankSlipQr == true) ||
-        (amount > 0 && confidence >= 0.45) ||
-        (amount > 0 && _isKnownBankAlbum(lowerAlbum));
+    // Accept if MiniQR is valid OR if strong structural Thai slip fingerprint matches
+    final bool hasThaiSlipStructure = amount > 0 &&
+        (hasMaskedAccount ||
+            (hasZeroFee && (hasTime || refId != null)) ||
+            (bankInfo != null && (hasTime || refId != null || hasSlipKeywords)));
+
+    final isLikelySlip = (miniQr?.isThaiBankSlipQr == true) ||
+        isKnownBankAlbum && (amount > 0 || refId != null || hasMaskedAccount) ||
+        hasThaiSlipStructure ||
+        (amount > 0 && confidence >= 0.42);
 
     // 8. Detect Expense vs Income
     final isIncome = lowerOcr.contains('received') ||
@@ -201,7 +251,7 @@ class ThaiSlipParser {
 
     // 9. Smart Auto-Categorization via Merchant Rules
     final suggestedCategoryId = _suggestCategory(
-      searchText: '$ocrText ${merchant ?? ''}',
+      searchText: '$normalizedOcr ${merchant ?? ''}',
       type: suggestedType,
       rules: merchantRules,
     );
@@ -217,7 +267,8 @@ class ThaiSlipParser {
       amount: amount,
       transactionDate: txDate,
       bankCode: bankInfo?.code ?? miniQr?.bankCode,
-      bankName: bankInfo?.nameTh ?? (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
+      bankName: bankInfo?.nameTh ??
+          (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
       slipRefId: refId,
       merchantOrRecipient: merchant,
       suggestedType: suggestedType,
@@ -229,12 +280,69 @@ class ThaiSlipParser {
     );
   }
 
+  /// Cleans common ML Kit Latin OCR misreads on numeric currency strings.
+  static String _normalizeOcrText(String input) {
+    // Fix spaces around decimal point in currency like "1,250 .00" or "500. 00"
+    var text = input.replaceAllMapped(
+      RegExp(r'(\d)\s*\.\s*(\d{2})\b'),
+      (m) => '${m.group(1)}.${m.group(2)}',
+    );
+    // Fix letter O/o misread as 0 in decimals like "500.0O" or "1,250.OO"
+    text = text.replaceAllMapped(
+      RegExp(r'(\d)\.([0Oo]{2})\b'),
+      (m) => '${m.group(1)}.00',
+    );
+    return text;
+  }
+
+  static ThaiBankInfo? _inferBankFromRefId(String? refId) {
+    if (refId == null || refId.isEmpty) return null;
+    final upper = refId.toUpperCase();
+    if (upper.contains('SCB') || upper.startsWith('202') && upper.contains('SCB')) {
+      return SeedData.bankByCode('014');
+    }
+    if (upper.contains('KTB')) return SeedData.bankByCode('006');
+    if (upper.contains('BBL')) return SeedData.bankByCode('002');
+    if (upper.contains('BAY') || upper.contains('KMA')) {
+      return SeedData.bankByCode('025');
+    }
+    if (upper.contains('TTB')) return SeedData.bankByCode('011');
+    if (upper.contains('GSB') || upper.contains('MYMO')) {
+      return SeedData.bankByCode('030');
+    }
+    // K PLUS e-Slip transaction IDs typically start with 014/015/016 + 16+ digits
+    if (RegExp(r'^01[4-9]\d{15,20}$').hasMatch(upper)) {
+      return SeedData.bankByCode('004');
+    }
+    return null;
+  }
+
+  static bool _hasMaskedAccountPattern(String text) {
+    // Matches Thai bank masked accounts like:
+    // xxx-x-x1234-x, xxx-xxx123-4, x-1234, 08x-xxx-1234, XXXX1234, ***-***-1234
+    return RegExp(
+      r'(?:[xX\*]{2,4}[\-\s]?[xX\*0-9]{1,4}[\-\s]?[xX\*0-9]{2,5}|[xX\*]\-\d{4}|0\d[xX\*]\-[xX\*]{3}\-\d{4})',
+    ).hasMatch(text);
+  }
+
+  static bool _hasZeroFeePattern(String text) {
+    return RegExp(r'(?:^|\s)0\.00(?:\s|$|[^\d])', multiLine: true)
+        .hasMatch(text);
+  }
+
+  static bool _hasTimePattern(String text) {
+    return RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b').hasMatch(text);
+  }
+
   static bool _isKnownBankAlbum(String lowerAlbum) {
     if (lowerAlbum.isEmpty) return false;
     for (final bank in SeedData.thaiBanks) {
       if (bank.folderHints.any((h) => lowerAlbum.contains(h))) return true;
     }
-    return lowerAlbum.contains('slip') || lowerAlbum.contains('e-slip');
+    return lowerAlbum.contains('slip') ||
+        lowerAlbum.contains('e-slip') ||
+        lowerAlbum.contains('eslip') ||
+        lowerAlbum.contains('receipt');
   }
 
   static bool _hasSlipKeywords(String lowerOcr) {
@@ -254,6 +362,15 @@ class ThaiSlipParser {
       'scan to verify',
       'verify slip',
       'e-slip',
+      'k+',
+      'k plus',
+      'scb',
+      'krungthai',
+      'bangkok bank',
+      'krungsri',
+      'ttb',
+      'mymo',
+      'truemoney',
       'โอนเงินสำเร็จ',
       'จ่ายบิลสำเร็จ',
       'จำนวนเงิน',
@@ -276,9 +393,10 @@ class ThaiSlipParser {
         .where((l) => l.isNotEmpty)
         .toList();
 
+    // Matches standard 2-decimal currency amounts like 1,250.00 or 45.50
+    // Not preceded/followed by another digit or dash (avoids ref IDs & dates)
     final amountRegex = RegExp(
-      r'(?:THB|Baht|฿|บาท)?\s*([0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|[0-9]+\.[0-9]{2})\s*(?:THB|Baht|฿|บาท)?',
-      caseSensitive: false,
+      r'(?<![0-9\-/])([0-9]{1,3}(?:,[0-9]{3})+\.[0-9]{2}|[0-9]{1,7}\.[0-9]{2})(?![0-9])',
     );
 
     double? bestAmount;
@@ -289,7 +407,7 @@ class ThaiSlipParser {
       final lower = line.toLowerCase();
       final prevLower = i > 0 ? lines[i - 1].toLowerCase() : '';
 
-      // Skip obvious fee lines (usually 0.00)
+      // Skip obvious fee lines
       final isFeeLine = lower.contains('fee') ||
           lower.contains('ค่าธรรมเนียม') ||
           prevLower.contains('fee') ||
@@ -307,16 +425,16 @@ class ThaiSlipParser {
         final val = double.tryParse(cleaned);
         if (val == null || val <= 0 || val > 50000000) continue;
 
-        int score = 10;
+        int score = 12;
         if (isFeeLine) score -= 50;
         if (isBalanceLine) score -= 35;
 
-        // Strong positive indicators
+        // Strong positive indicators (including Thai currency markers)
         if (lower.contains('thb') ||
             lower.contains('baht') ||
             lower.contains('฿') ||
             lower.contains('บาท')) {
-          score += 30;
+          score += 32;
         }
         if (lower.contains('amount') ||
             lower.contains('total') ||
@@ -327,10 +445,16 @@ class ThaiSlipParser {
           score += 25;
         }
 
-        // Prefer standalone clean currency lines (very common in K PLUS / SCB slips)
-        if (line.length <= 20) score += 10;
+        // Thai slips read with Latin OCR often render "1,250.00 บาท" as
+        // a short line like "1,250.00 un" or "1,250.00"
+        if (line.length <= 24) score += 14;
 
-        // Slightly prefer larger non-fee amount when scores tie
+        // Comma-formatted currency (e.g. 1,250.00) is almost always a real money amount
+        if (rawNum.contains(',')) score += 10;
+
+        // Penalize lines that look like coordinates/versions or long ref strings
+        if (line.length > 42) score -= 12;
+
         if (score > bestScore ||
             (score == bestScore && (bestAmount == null || val > bestAmount))) {
           bestScore = score;
@@ -348,9 +472,10 @@ class ThaiSlipParser {
         r'(?:Ref(?:erence)?\s*(?:ID|No\.?|Code)?|Transaction\s*ID|Trans\.?\s*ID|เลขที่รายการ|รหัสอ้างอิง)\s*[:#\-]?\s*([A-Za-z0-9\-]{8,32})',
         caseSensitive: false,
       ),
-      // KBank / SCB long alphanumeric transaction IDs (e.g., 0142512270845991823 or 202612270845SCB1234)
-      RegExp(r'\b([0-9]{15,24})\b'),
-      RegExp(r'\b([0-9]{8,14}[A-Z]{2,6}[0-9]{4,12})\b'),
+      // KBank / SCB / KTB long numeric or alphanumeric transaction IDs
+      RegExp(r'\b([0-9]{14,25})\b'),
+      RegExp(r'\b([0-9]{6,14}[A-Z]{2,8}[0-9A-Z]{4,14})\b'),
+      RegExp(r'\b([A-Z]{1,4}[0-9]{10,22})\b'),
     ];
 
     for (final regex in patterns) {
@@ -371,7 +496,6 @@ class ThaiSlipParser {
       'ก.ค.': 7, 'ส.ค.': 8, 'ก.ย.': 9, 'ต.ค.': 10, 'พ.ย.': 11, 'ธ.ค.': 12,
     };
 
-    // Extract time (HH:mm or HH:mm:ss)
     int hour = DateTime.now().hour;
     int minute = DateTime.now().minute;
     final timeMatch = RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b')
@@ -432,7 +556,6 @@ class ThaiSlipParser {
     }
     if (rawYear < 100) {
       if (rawYear >= 55) {
-        // 2-digit Thai Buddhist Era year (e.g., 68 = 2568 = 2025, 69 = 2569 = 2026)
         return (2500 + rawYear) - 543;
       }
       return 2000 + rawYear;
@@ -450,7 +573,6 @@ class ThaiSlipParser {
         .where((l) => l.isNotEmpty)
         .toList();
 
-    // 1. Check explicit label lines ("To:", "Merchant:", "Biller:", "ไปยัง")
     final labelRegex = RegExp(
       r'^(?:To|Recipient|Merchant|Biller|Pay\s*to|ไปยัง|ผู้รับเงิน)\s*[:\-]?\s*(.*)$',
       caseSensitive: false,
@@ -468,7 +590,6 @@ class ThaiSlipParser {
       }
     }
 
-    // 2. Match known merchant rule keywords cleanly
     final lowerOcr = ocrText.toLowerCase();
     for (final rule in rules) {
       final kw = rule.keyword.trim().toLowerCase();

@@ -35,7 +35,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('FinSlip'), findsOneWidget);
-    expect(find.text('PRO'), findsOneWidget);
+    expect(find.text('ยอดเงินคงเหลือรวม'), findsOneWidget);
 
     // Switch to Analytics tab
     await tester.tap(find.text('วิเคราะห์'));

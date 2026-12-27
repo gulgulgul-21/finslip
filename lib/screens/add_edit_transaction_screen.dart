@@ -259,19 +259,14 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
         children: [
-          // 1-Tap Offline Slip Scan Quick Banner
+          // 1-Tap Offline Slip Scan Quick Banner (Minimal)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.primary.withValues(alpha: 0.16),
-                  AppColors.indigo.withValues(alpha: 0.14),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(18),
+              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.35),
+                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
             ),
             child: Row(
@@ -279,19 +274,21 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.2),
+                    color: isDark
+                        ? AppColors.darkSurfaceElevated
+                        : AppColors.lightSurfaceElevated,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: _isScanningImage
                       ? const SizedBox(
-                          width: 22,
-                          height: 22,
+                          width: 20,
+                          height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.document_scanner_rounded,
-                          color: AppColors.primary,
-                          size: 22,
+                          color: theme.colorScheme.onSurface,
+                          size: 20,
                         ),
                 ),
                 const SizedBox(width: 12),

@@ -45,12 +45,12 @@ class AppProvider extends ChangeNotifier {
   int scanProgressChecked = 0;
   int scanProgressTotal = 0;
 
-  ThemeMode themeMode = ThemeMode.dark;
+  ThemeMode themeMode = ThemeMode.light;
   bool isThai = true;
   bool hideBalances = false;
   bool autoScanOnOpen = true;
   bool autoApproveHighConfidence = false;
-  int scanLookbackDays = 14;
+  int scanLookbackDays = 30;
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   // Security state
@@ -71,14 +71,21 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
-    final themeIndex = prefs.getInt('theme_mode') ?? ThemeMode.dark.index;
+    final themeIndex = prefs.getInt('theme_mode_v2') ?? ThemeMode.light.index;
     themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
     isThai = prefs.getBool('is_thai') ?? true;
     hideBalances = prefs.getBool('hide_balances') ?? false;
     autoScanOnOpen = prefs.getBool('auto_scan_on_open') ?? true;
     autoApproveHighConfidence =
         prefs.getBool('auto_approve_high_confidence') ?? false;
-    scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 14;
+    scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 30;
+
+    // Clear old v1 scan cache once so slips missed by v1.0.0 get re-scanned cleanly
+    final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
+    if (scannerVer < 2) {
+      await db.clearScannedAssetsHistory();
+      await prefs.setInt('scanner_engine_version', 2);
+    }
 
     lockEnabled = await securityService.isLockEnabled();
     biometricEnabled = await securityService.isBiometricEnabled();
@@ -107,7 +114,7 @@ class AppProvider extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('theme_mode', mode.index);
+    await prefs.setInt('theme_mode_v2', mode.index);
     notifyListeners();
   }
 
@@ -362,7 +369,7 @@ class AppProvider extends ChangeNotifier {
   }
 
   // --- Offline Auto Slip Scanner ---
-  Future<DeviceScanSummary> scanDeviceForSlips() async {
+  Future<DeviceScanSummary> scanDeviceForSlips({bool forceRescan = false}) async {
     if (isScanningSlips) {
       return const DeviceScanSummary(
         imagesChecked: 0,
@@ -383,6 +390,7 @@ class AppProvider extends ChangeNotifier {
         merchantRules: merchantRules,
         accounts: accounts,
         lookbackDays: scanLookbackDays,
+        forceRescan: forceRescan,
         onProgress: (checked, total) {
           scanProgressChecked = checked;
           scanProgressTotal = total;
