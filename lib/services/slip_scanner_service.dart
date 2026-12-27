@@ -15,210 +15,332 @@ import '../models/merchant_rule_model.dart';
 import '../models/pending_slip_model.dart';
 import 'thai_slip_parser.dart';
 
+class DeviceAlbumInfo {
+  final String id;
+  final String name;
+  final int assetCount;
+  final bool isBankOrSlipAlbum;
+
+  const DeviceAlbumInfo({
+    required this.id,
+    required this.name,
+    required this.assetCount,
+    required this.isBankOrSlipAlbum,
+  });
+}
+
 class DeviceScanSummary {
   final int albumsFound;
+  final List<String> albumNames;
   final int imagesChecked;
   final int slipsFound;
   final int qrDecodedCount;
+  final int ocrNonEmptyCount;
   final int skippedAlreadyScanned;
   final bool permissionDenied;
+  final bool permissionLimited;
+  final String permissionStateLabel;
   final String? lastError;
   final List<PendingSlipModel> detectedSlips;
 
   const DeviceScanSummary({
     this.albumsFound = 0,
+    this.albumNames = const [],
     required this.imagesChecked,
     required this.slipsFound,
     this.qrDecodedCount = 0,
+    this.ocrNonEmptyCount = 0,
     required this.skippedAlreadyScanned,
     required this.permissionDenied,
+    this.permissionLimited = false,
+    this.permissionStateLabel = '',
     this.lastError,
     required this.detectedSlips,
   });
 }
 
 /// 100% Offline On-Device Slip Scanner Service.
-/// Improvements in v1.1:
-/// - Removes brittle MediaStore SizeConstraint & DATE_TAKEN filters that missed Thai bank slips
-/// - Uses originFile fallback for Android 10-15 Scoped Storage reliability
-/// - Adds fast native Skia (`dart:ui`) bottom-half & bottom-right QR crop booster
-///   to decode small/colored Thai bank MiniQRs that full-image ML Kit misses
-/// - Surfaces clear scan diagnostics & supports forceRescan
+/// v1.2.1 critical fixes for Android 13 / 14 / 15 (including Xiaomi HyperOS / Samsung OneUI):
+/// - Requests ONLY `RequestType.image` (fixes PhotoManager defaulting to `RequestType.common`
+///   which failed when READ_MEDIA_VIDEO was not declared in AndroidManifest.xml!)
+/// - Full try/catch with rich diagnostic reporting (permission state, albums, OCR/QR counts)
+/// - Album list discovery so users can pick a specific slip album (e.g. K PLUS, SCB, Pictures)
+/// - Fair per-album quota so Screenshots/Camera never starve Thai bank slip albums
+/// - Supports scanning up to 250 images + All-Time lookback (lookbackDays == 0)
 class SlipScannerService {
+  static const PermissionRequestOption imagePermissionOption =
+      PermissionRequestOption(
+    iosAccessLevel: IosAccessLevel.readWrite,
+    androidPermission: AndroidPermission(
+      type: RequestType.image,
+      mediaLocation: false,
+    ),
+  );
+
   final DatabaseHelper _db;
   final Uuid _uuid = const Uuid();
 
   SlipScannerService(this._db);
 
+  /// Requests image-only permission cleanly on Android 13/14/15 and iOS.
+  Future<PermissionState> requestImagePermission() {
+    return PhotoManager.requestPermissionExtend(
+      requestOption: imagePermissionOption,
+    );
+  }
+
+  /// Lists available image albums on the device prioritized with Thai bank folders first.
+  Future<List<DeviceAlbumInfo>> listDeviceAlbums() async {
+    try {
+      final permission = await requestImagePermission();
+      if (!permission.isAuth && !permission.hasAccess) {
+        return const [];
+      }
+
+      final albums = await PhotoManager.getAssetPathList(
+        type: RequestType.image,
+        filterOption: FilterOptionGroup(
+          orders: [
+            const OrderOption(type: OrderOptionType.updateDate, asc: false),
+            const OrderOption(type: OrderOptionType.createDate, asc: false),
+          ],
+        ),
+      );
+
+      final sorted = _prioritizeAlbums(albums);
+      final result = <DeviceAlbumInfo>[];
+      for (final album in sorted) {
+        final count = await album.assetCountAsync;
+        if (count <= 0) continue;
+        result.add(
+          DeviceAlbumInfo(
+            id: album.id,
+            name: album.isAll ? 'ทั้งหมด (Recent / All)' : album.name,
+            assetCount: count,
+            isBankOrSlipAlbum: _isBankOrSlipFolder(album.name),
+          ),
+        );
+      }
+      return result;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<DeviceScanSummary> scanDeviceForNewSlips({
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
-    int lookbackDays = 14,
-    int maxImagesPerScan = 80,
+    int lookbackDays = 30, // 0 means All Time
+    int maxImagesPerScan = 250,
+    String? targetAlbumId,
     bool forceRescan = false,
     void Function(int checked, int total)? onProgress,
   }) async {
-    final permission = await PhotoManager.requestPermissionExtend();
-    if (!permission.isAuth && !permission.hasAccess) {
-      return const DeviceScanSummary(
+    try {
+      final permission = await requestImagePermission();
+      final isLimited = permission == PermissionState.limited;
+
+      if (!permission.isAuth && !permission.hasAccess) {
+        return DeviceScanSummary(
+          imagesChecked: 0,
+          slipsFound: 0,
+          skippedAlreadyScanned: 0,
+          permissionDenied: true,
+          permissionLimited: false,
+          permissionStateLabel: permission.name,
+          detectedSlips: const [],
+        );
+      }
+
+      if (forceRescan) {
+        await _db.clearScannedAssetsHistory();
+      }
+
+      final filterOption = FilterOptionGroup(
+        orders: [
+          const OrderOption(type: OrderOptionType.updateDate, asc: false),
+          const OrderOption(type: OrderOptionType.createDate, asc: false),
+        ],
+      );
+
+      final albums = await PhotoManager.getAssetPathList(
+        type: RequestType.image,
+        filterOption: filterOption,
+      );
+
+      final prioritizedAlbums = _prioritizeAlbums(albums);
+      final albumNames = prioritizedAlbums
+          .take(8)
+          .map((a) => a.isAll ? 'All' : a.name)
+          .toList();
+
+      final cutoff = lookbackDays > 0
+          ? DateTime.now().subtract(Duration(days: lookbackDays))
+          : null;
+
+      final candidateAssets = <({AssetEntity asset, String albumName})>[];
+      final seenIds = <String>{};
+
+      final albumsToScan = targetAlbumId != null
+          ? prioritizedAlbums.where((a) => a.id == targetAlbumId).toList()
+          : prioritizedAlbums;
+
+      for (final album in albumsToScan) {
+        if (candidateAssets.length >= maxImagesPerScan) break;
+        final count = await album.assetCountAsync;
+        if (count <= 0) continue;
+
+        final remaining = maxImagesPerScan - candidateAssets.length;
+        // Fair per-album cap when scanning all albums so a huge Screenshots or Camera
+        // folder doesn't starve dedicated Thai bank slip folders!
+        final int albumCap;
+        if (targetAlbumId != null) {
+          albumCap = remaining;
+        } else if (_isBankOrSlipFolder(album.name)) {
+          albumCap = remaining < 180 ? remaining : 180;
+        } else if (album.isAll) {
+          albumCap = remaining;
+        } else {
+          albumCap = remaining < 60 ? remaining : 60;
+        }
+
+        final pageSize = albumCap < count ? albumCap : count;
+        final assets = await album.getAssetListPaged(page: 0, size: pageSize);
+        for (final asset in assets) {
+          if (!seenIds.add(asset.id)) continue;
+
+          if (cutoff != null) {
+            final bestDate = _bestAssetDate(asset);
+            if (bestDate != null &&
+                bestDate.year > 2000 &&
+                bestDate.isBefore(cutoff)) {
+              continue;
+            }
+          }
+          candidateAssets.add((asset: asset, albumName: album.name));
+        }
+      }
+
+      final textRecognizer =
+          TextRecognizer(script: TextRecognitionScript.latin);
+      final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
+
+      int checked = 0;
+      int skipped = 0;
+      int qrDecoded = 0;
+      int ocrNonEmpty = 0;
+      String? lastError;
+      final foundSlips = <PendingSlipModel>[];
+
+      try {
+        for (final item in candidateAssets) {
+          if (!forceRescan) {
+            final alreadyScanned = await _db.isAssetScanned(item.asset.id);
+            if (alreadyScanned) {
+              skipped++;
+              continue;
+            }
+          }
+
+          checked++;
+          onProgress?.call(checked, candidateAssets.length);
+
+          File? file;
+          try {
+            file = await item.asset.file ?? await item.asset.originFile;
+          } catch (e) {
+            lastError = e.toString();
+          }
+
+          if (file == null || !await file.exists()) {
+            continue;
+          }
+
+          final analysis = await _analyzeImageFile(
+            file: file,
+            textRecognizer: textRecognizer,
+            barcodeScanner: barcodeScanner,
+            albumName: item.albumName,
+            fallbackDate: _bestAssetDate(item.asset) ?? DateTime.now(),
+            imageWidth: item.asset.width > 0 ? item.asset.width : null,
+            imageHeight: item.asset.height > 0 ? item.asset.height : null,
+            merchantRules: merchantRules,
+            accounts: accounts,
+            ownerNameKeywords: ownerNameKeywords,
+          );
+
+          if (analysis.error != null) {
+            lastError = analysis.error;
+          }
+          if (analysis.qrFound) qrDecoded++;
+          if (analysis.ocrNonEmpty) ocrNonEmpty++;
+
+          final parsed = analysis.parsed;
+          if (parsed != null && parsed.isLikelySlip) {
+            final persistedPath = await _persistSlipCopy(file);
+            final isDup = parsed.slipRefId != null &&
+                await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
+
+            final slip = PendingSlipModel(
+              id: _uuid.v4(),
+              mediaAssetId: item.asset.id,
+              imagePath: persistedPath,
+              amount: parsed.amount,
+              suggestedType: parsed.suggestedType,
+              suggestedCategoryId: parsed.suggestedCategoryId,
+              suggestedAccountId: parsed.suggestedAccountId,
+              suggestedToAccountId: parsed.suggestedToAccountId,
+              classificationReason: parsed.classificationReason,
+              transactionDate: parsed.transactionDate,
+              bankCode: parsed.bankCode,
+              bankName: parsed.bankName,
+              slipRefId: parsed.slipRefId,
+              merchantOrRecipient: parsed.merchantOrRecipient,
+              rawOcrText: parsed.rawOcrText,
+              rawQrPayload: parsed.rawQrPayload,
+              confidence: parsed.confidence,
+              isPossibleDuplicate: isDup,
+              detectedAt: DateTime.now(),
+            );
+
+            await _db.upsertPendingSlip(slip);
+            await _db.markAssetScanned(item.asset.id, wasSlip: true);
+            foundSlips.add(slip);
+          } else if (analysis.error == null) {
+            await _db.markAssetScanned(item.asset.id, wasSlip: false);
+          }
+        }
+      } finally {
+        await textRecognizer.close();
+        await barcodeScanner.close();
+      }
+
+      return DeviceScanSummary(
+        albumsFound: albums.length,
+        albumNames: albumNames,
+        imagesChecked: checked,
+        slipsFound: foundSlips.length,
+        qrDecodedCount: qrDecoded,
+        ocrNonEmptyCount: ocrNonEmpty,
+        skippedAlreadyScanned: skipped,
+        permissionDenied: false,
+        permissionLimited: isLimited,
+        permissionStateLabel: permission.name,
+        lastError: lastError,
+        detectedSlips: foundSlips,
+      );
+    } catch (e) {
+      return DeviceScanSummary(
         imagesChecked: 0,
         slipsFound: 0,
         skippedAlreadyScanned: 0,
-        permissionDenied: true,
-        detectedSlips: [],
+        permissionDenied: false,
+        permissionStateLabel: 'error',
+        lastError: e.toString(),
+        detectedSlips: const [],
       );
     }
-
-    if (forceRescan) {
-      await _db.clearScannedAssetsHistory();
-    }
-
-    // Do NOT apply SizeConstraint or createTimeCond in MediaStore query because
-    // many Thai bank apps save slip images without EXIF DATE_TAKEN or with width=0.
-    final filterOption = FilterOptionGroup(
-      orders: [
-        const OrderOption(type: OrderOptionType.updateDate, asc: false),
-        const OrderOption(type: OrderOptionType.createDate, asc: false),
-      ],
-    );
-
-    final albums = await PhotoManager.getAssetPathList(
-      type: RequestType.image,
-      filterOption: filterOption,
-    );
-
-    final prioritizedAlbums = _prioritizeAlbums(albums);
-    final cutoff = DateTime.now().subtract(Duration(days: lookbackDays));
-    final candidateAssets = <({AssetEntity asset, String albumName})>[];
-    final seenIds = <String>{};
-
-    for (final album in prioritizedAlbums) {
-      if (candidateAssets.length >= maxImagesPerScan) break;
-      final remaining = maxImagesPerScan - candidateAssets.length;
-      final count = await album.assetCountAsync;
-      if (count <= 0) continue;
-
-      final pageSize = remaining < count ? remaining : count;
-      final assets = await album.getAssetListPaged(page: 0, size: pageSize);
-      for (final asset in assets) {
-        if (!seenIds.add(asset.id)) continue;
-
-        // Safe date filtering in Dart: prefer modifiedDateTime or createDateTime
-        final bestDate = _bestAssetDate(asset);
-        if (bestDate != null &&
-            bestDate.year > 2000 &&
-            bestDate.isBefore(cutoff)) {
-          continue;
-        }
-        candidateAssets.add((asset: asset, albumName: album.name));
-      }
-    }
-
-    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
-
-    int checked = 0;
-    int skipped = 0;
-    int qrDecoded = 0;
-    String? lastError;
-    final foundSlips = <PendingSlipModel>[];
-
-    try {
-      for (final item in candidateAssets) {
-        if (!forceRescan) {
-          final alreadyScanned = await _db.isAssetScanned(item.asset.id);
-          if (alreadyScanned) {
-            skipped++;
-            continue;
-          }
-        }
-
-        checked++;
-        onProgress?.call(checked, candidateAssets.length);
-
-        File? file;
-        try {
-          file = await item.asset.originFile ?? await item.asset.file;
-        } catch (e) {
-          lastError = e.toString();
-        }
-
-        if (file == null || !await file.exists()) {
-          continue;
-        }
-
-        final analysis = await _analyzeImageFile(
-          file: file,
-          textRecognizer: textRecognizer,
-          barcodeScanner: barcodeScanner,
-          albumName: item.albumName,
-          fallbackDate: _bestAssetDate(item.asset) ?? DateTime.now(),
-          imageWidth: item.asset.width > 0 ? item.asset.width : null,
-          imageHeight: item.asset.height > 0 ? item.asset.height : null,
-          merchantRules: merchantRules,
-          accounts: accounts,
-          ownerNameKeywords: ownerNameKeywords,
-        );
-
-        if (analysis.error != null) {
-          lastError = analysis.error;
-        }
-        if (analysis.qrFound) {
-          qrDecoded++;
-        }
-
-        final parsed = analysis.parsed;
-        if (parsed != null && parsed.isLikelySlip) {
-          final persistedPath = await _persistSlipCopy(file);
-          final isDup = parsed.slipRefId != null &&
-              await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
-
-          final slip = PendingSlipModel(
-            id: _uuid.v4(),
-            mediaAssetId: item.asset.id,
-            imagePath: persistedPath,
-            amount: parsed.amount,
-            suggestedType: parsed.suggestedType,
-            suggestedCategoryId: parsed.suggestedCategoryId,
-            suggestedAccountId: parsed.suggestedAccountId,
-            suggestedToAccountId: parsed.suggestedToAccountId,
-            classificationReason: parsed.classificationReason,
-            transactionDate: parsed.transactionDate,
-            bankCode: parsed.bankCode,
-            bankName: parsed.bankName,
-            slipRefId: parsed.slipRefId,
-            merchantOrRecipient: parsed.merchantOrRecipient,
-            rawOcrText: parsed.rawOcrText,
-            rawQrPayload: parsed.rawQrPayload,
-            confidence: parsed.confidence,
-            isPossibleDuplicate: isDup,
-            detectedAt: DateTime.now(),
-          );
-
-          await _db.upsertPendingSlip(slip);
-          await _db.markAssetScanned(item.asset.id, wasSlip: true);
-          foundSlips.add(slip);
-        } else if (analysis.error == null) {
-          // Only cache as non-slip if ML Kit succeeded without runtime errors
-          await _db.markAssetScanned(item.asset.id, wasSlip: false);
-        }
-      }
-    } finally {
-      await textRecognizer.close();
-      await barcodeScanner.close();
-    }
-
-    return DeviceScanSummary(
-      albumsFound: albums.length,
-      imagesChecked: checked,
-      slipsFound: foundSlips.length,
-      qrDecodedCount: qrDecoded,
-      skippedAlreadyScanned: skipped,
-      permissionDenied: false,
-      lastError: lastError,
-      detectedSlips: foundSlips,
-    );
   }
 
   /// Scans a single image file (from gallery picker, camera, or Share Intent).
@@ -292,8 +414,13 @@ class SlipScannerService {
     return null;
   }
 
-  Future<({ParsedSlipData? parsed, bool qrFound, String? error})>
-      _analyzeImageFile({
+  Future<
+      ({
+        ParsedSlipData? parsed,
+        bool qrFound,
+        bool ocrNonEmpty,
+        String? error,
+      })> _analyzeImageFile({
     required File file,
     required TextRecognizer textRecognizer,
     required BarcodeScanner barcodeScanner,
@@ -324,7 +451,7 @@ class SlipScannerService {
       };
 
       // Step 2: QR Crop Booster!
-      if (qrPayloads.isEmpty && recognizedText.text.trim().length >= 8) {
+      if (qrPayloads.isEmpty && recognizedText.text.trim().length >= 4) {
         final croppedQrs = await _scanCroppedMiniQrRegions(
           file: file,
           barcodeScanner: barcodeScanner,
@@ -344,14 +471,22 @@ class SlipScannerService {
         ownerNameKeywords: ownerNameKeywords,
       );
 
-      return (parsed: parsed, qrFound: qrPayloads.isNotEmpty, error: null);
+      return (
+        parsed: parsed,
+        qrFound: qrPayloads.isNotEmpty,
+        ocrNonEmpty: recognizedText.text.trim().isNotEmpty,
+        error: null,
+      );
     } catch (e) {
-      return (parsed: null, qrFound: false, error: e.toString());
+      return (
+        parsed: null,
+        qrFound: false,
+        ocrNonEmpty: false,
+        error: e.toString(),
+      );
     }
   }
 
-  /// Uses Flutter's native Skia image codec (`dart:ui`) to crop the bottom-right
-  /// quadrant and bottom half of tall bank slips so ML Kit reads small MiniQRs.
   Future<List<String>> _scanCroppedMiniQrRegions({
     required File file,
     required BarcodeScanner barcodeScanner,
@@ -359,7 +494,6 @@ class SlipScannerService {
     final found = <String>[];
     ui.Image? decoded;
     try {
-      // Skip giant multi-megabyte DSLR photos to keep gallery scan snappy
       final fileSize = await file.length();
       if (fileSize > 6 * 1024 * 1024) return found;
 
@@ -374,8 +508,6 @@ class SlipScannerService {
 
       final tempDir = await getTemporaryDirectory();
 
-      // Region 1: Bottom-right quadrant (K PLUS, SCB, KMA, BBL)
-      // Region 2: Full bottom half (Krungthai NEXT, ttb, MyMo, PromptPay)
       final crops = <ui.Rect>[
         ui.Rect.fromLTWH(w * 0.42, h * 0.52, w * 0.58, h * 0.48),
         ui.Rect.fromLTWH(0, h * 0.50, w, h * 0.50),
@@ -426,34 +558,39 @@ class SlipScannerService {
         }
       }
     } catch (_) {
-      // Non-fatal booster; fall back cleanly to OCR
+      // Non-fatal booster
     } finally {
       decoded?.dispose();
     }
     return found;
   }
 
+  bool _isBankOrSlipFolder(String albumName) {
+    final name = albumName.toLowerCase();
+    for (final bank in SeedData.thaiBanks) {
+      if (bank.folderHints.any((h) => name.contains(h))) return true;
+    }
+    return name.contains('slip') ||
+        name.contains('e-slip') ||
+        name.contains('eslip') ||
+        name.contains('เป๋าตัง') ||
+        name.contains('กสิกร') ||
+        name.contains('กรุงไทย') ||
+        name.contains('ไทยพาณิชย์');
+  }
+
   List<AssetPathEntity> _prioritizeAlbums(List<AssetPathEntity> albums) {
     int priorityOf(AssetPathEntity album) {
       final name = album.name.toLowerCase();
-      for (final bank in SeedData.thaiBanks) {
-        if (bank.folderHints.any((h) => name.contains(h))) {
-          return 0; // Dedicated Thai bank slip folder
-        }
-      }
-      if (name.contains('slip') ||
-          name.contains('e-slip') ||
-          name.contains('eslip')) {
+      if (_isBankOrSlipFolder(name)) return 0;
+      if (name.contains('pictures') ||
+          name.contains('download') ||
+          name.contains('line') ||
+          name.contains('screenshot')) {
         return 1;
       }
-      if (name.contains('pictures') ||
-          name.contains('screenshot') ||
-          name.contains('download') ||
-          name.contains('line')) {
-        return 2;
-      }
-      if (album.isAll) return 3;
-      return 4;
+      if (album.isAll) return 2;
+      return 3;
     }
 
     final sorted = List<AssetPathEntity>.from(albums);

@@ -44,13 +44,15 @@ class AppProvider extends ChangeNotifier {
   bool isScanningSlips = false;
   int scanProgressChecked = 0;
   int scanProgressTotal = 0;
+  DeviceScanSummary? lastScanSummary;
+  List<DeviceAlbumInfo> deviceAlbums = [];
 
   ThemeMode themeMode = ThemeMode.light;
   bool isThai = true;
   bool hideBalances = false;
   bool autoScanOnOpen = true;
   bool autoApproveHighConfidence = false;
-  int scanLookbackDays = 30;
+  int scanLookbackDays = 90; // 0 = All Time
   List<String> ownerNameKeywords = [];
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
@@ -79,14 +81,14 @@ class AppProvider extends ChangeNotifier {
     autoScanOnOpen = prefs.getBool('auto_scan_on_open') ?? true;
     autoApproveHighConfidence =
         prefs.getBool('auto_approve_high_confidence') ?? false;
-    scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 30;
+    scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 90;
     ownerNameKeywords = prefs.getStringList('owner_name_keywords') ?? [];
 
-    // Clear old v1 scan cache once so slips missed by v1.0.0 get re-scanned cleanly
+    // Clear old scan cache on v3 scanner engine upgrade
     final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
-    if (scannerVer < 2) {
+    if (scannerVer < 3) {
       await db.clearScannedAssetsHistory();
-      await prefs.setInt('scanner_engine_version', 2);
+      await prefs.setInt('scanner_engine_version', 3);
     }
 
     lockEnabled = await securityService.isLockEnabled();
@@ -381,15 +383,24 @@ class AppProvider extends ChangeNotifier {
   }
 
   // --- Offline Auto Slip Scanner ---
-  Future<DeviceScanSummary> scanDeviceForSlips({bool forceRescan = false}) async {
+  Future<void> loadDeviceAlbums() async {
+    deviceAlbums = await slipScanner.listDeviceAlbums();
+    notifyListeners();
+  }
+
+  Future<DeviceScanSummary> scanDeviceForSlips({
+    bool forceRescan = false,
+    String? targetAlbumId,
+  }) async {
     if (isScanningSlips) {
-      return const DeviceScanSummary(
-        imagesChecked: 0,
-        slipsFound: 0,
-        skippedAlreadyScanned: 0,
-        permissionDenied: false,
-        detectedSlips: [],
-      );
+      return lastScanSummary ??
+          const DeviceScanSummary(
+            imagesChecked: 0,
+            slipsFound: 0,
+            skippedAlreadyScanned: 0,
+            permissionDenied: false,
+            detectedSlips: [],
+          );
     }
 
     isScanningSlips = true;
@@ -403,6 +414,7 @@ class AppProvider extends ChangeNotifier {
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
         lookbackDays: scanLookbackDays,
+        targetAlbumId: targetAlbumId,
         forceRescan: forceRescan,
         onProgress: (checked, total) {
           scanProgressChecked = checked;
@@ -410,6 +422,12 @@ class AppProvider extends ChangeNotifier {
           notifyListeners();
         },
       );
+      lastScanSummary = summary;
+
+      // Refresh album list after permission is granted
+      if (!summary.permissionDenied) {
+        deviceAlbums = await slipScanner.listDeviceAlbums();
+      }
 
       // Optional Auto-Approve mode for high-confidence non-duplicate slips
       if (autoApproveHighConfidence && summary.detectedSlips.isNotEmpty) {
@@ -424,6 +442,19 @@ class AppProvider extends ChangeNotifier {
 
       await reloadAll();
       return summary;
+    } catch (e) {
+      final errSummary = DeviceScanSummary(
+        imagesChecked: scanProgressChecked,
+        slipsFound: 0,
+        skippedAlreadyScanned: 0,
+        permissionDenied: false,
+        permissionStateLabel: 'error',
+        lastError: e.toString(),
+        detectedSlips: const [],
+      );
+      lastScanSummary = errSummary;
+      notifyListeners();
+      return errSummary;
     } finally {
       isScanningSlips = false;
       notifyListeners();

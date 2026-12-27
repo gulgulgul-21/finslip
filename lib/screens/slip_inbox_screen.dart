@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:photo_manager/photo_manager.dart';
 import 'package:provider/provider.dart';
 
 import '../data/seed_data.dart';
@@ -10,7 +11,6 @@ import '../models/category_model.dart';
 import '../models/pending_slip_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
-import '../services/slip_scanner_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
 import '../widgets/slip_image_viewer.dart';
@@ -24,23 +24,39 @@ class SlipInboxScreen extends StatefulWidget {
 
 class _SlipInboxScreenState extends State<SlipInboxScreen> {
   final _picker = ImagePicker();
-  DeviceScanSummary? _lastSummary;
+  String? _selectedAlbumId;
+  bool _isManualScanning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppProvider>().loadDeviceAlbums();
+    });
+  }
 
   Future<void> _runDeviceScan({bool forceRescan = false}) async {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
-    final summary = await provider.scanDeviceForSlips(forceRescan: forceRescan);
+    final summary = await provider.scanDeviceForSlips(
+      forceRescan: forceRescan,
+      targetAlbumId: _selectedAlbumId,
+    );
     if (!mounted) return;
-    setState(() => _lastSummary = summary);
 
     if (summary.permissionDenied) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 5),
           content: Text(
             s.t(
-              'กรุณาอนุญาตสิทธิ์เข้าถึงรูปภาพ (Allow all photos) เพื่อให้แอปอ่านสลิปในเครื่องได้',
-              'Please allow photo library access to scan slips on device.',
+              'ยังไม่ได้รับสิทธิ์เข้าถึงรูปภาพ (${summary.permissionStateLabel}) กรุณาเปิดสิทธิ์ "รูปภาพและวิดีโอ"',
+              'Photo permission denied (${summary.permissionStateLabel}). Please allow Photos access.',
             ),
+          ),
+          action: SnackBarAction(
+            label: s.t('ตั้งค่า', 'Settings'),
+            onPressed: () => PhotoManager.openSetting(),
           ),
         ),
       );
@@ -60,8 +76,8 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                   'Found ${summary.slipsFound} slip(s) (checked ${summary.imagesChecked}, QR ${summary.qrDecodedCount})',
                 )
               : s.t(
-                  'ไม่พบสลิปใหม่ (อัลบั้ม ${summary.albumsFound}, ตรวจ ${summary.imagesChecked} รูป, ข้ามเดิม ${summary.skippedAlreadyScanned})$errorHint',
-                  'No new slips (albums ${summary.albumsFound}, checked ${summary.imagesChecked}, skipped ${summary.skippedAlreadyScanned})$errorHint',
+                  'ไม่พบสลิปใหม่ (อัลบั้ม ${summary.albumsFound}, ตรวจ ${summary.imagesChecked} รูป, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
+                  'No new slips (albums ${summary.albumsFound}, checked ${summary.imagesChecked}, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
                 ),
         ),
       ),
@@ -71,29 +87,49 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
   Future<void> _pickManualSlips() async {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
-    final files = await _picker.pickMultiImage();
-    if (files.isEmpty || !mounted) return;
+    try {
+      final files = await _picker.pickMultiImage();
+      if (files.isEmpty || !mounted) return;
 
-    int added = 0;
-    for (final f in files) {
-      final res = await provider.scanSingleSlipFile(f.path);
-      if (res != null) added++;
-    }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          s.t('สแกนสลิปเพิ่ม $added รายการแล้ว', 'Scanned $added slip(s)'),
+      setState(() => _isManualScanning = true);
+      int added = 0;
+      for (final f in files) {
+        final res = await provider.scanSingleSlipFile(f.path);
+        if (res != null) added++;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('สแกนสลิปเพิ่ม $added รายการแล้ว', 'Scanned $added slip(s)'),
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isManualScanning = false);
+    }
   }
 
   Future<void> _captureCameraSlip() async {
     final provider = context.read<AppProvider>();
-    final picked = await _picker.pickImage(source: ImageSource.camera);
-    if (picked == null || !mounted) return;
-    await provider.scanSingleSlipFile(picked.path);
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.camera);
+      if (picked == null || !mounted) return;
+      setState(() => _isManualScanning = true);
+      await provider.scanSingleSlipFile(picked.path);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isManualScanning = false);
+    }
   }
 
   void _editSlipDialog(PendingSlipModel slip) {
@@ -397,9 +433,10 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (provider.isScanningSlips) ...[
+                  if (provider.isScanningSlips || _isManualScanning) ...[
                     LinearProgressIndicator(
-                      value: provider.scanProgressTotal > 0
+                      value: provider.isScanningSlips &&
+                              provider.scanProgressTotal > 0
                           ? provider.scanProgressChecked /
                               provider.scanProgressTotal
                           : null,
@@ -407,10 +444,60 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '${s.scanningSlips} (${provider.scanProgressChecked}/${provider.scanProgressTotal})',
+                      _isManualScanning
+                          ? s.t('กำลังอ่านสลิปที่เลือก...', 'Reading selected slips...')
+                          : '${s.scanningSlips} (${provider.scanProgressChecked}/${provider.scanProgressTotal})',
                       style: TextStyle(color: secondaryText, fontSize: 12),
                     ),
                   ] else ...[
+                    // Device Album Picker Chips (lets user target their exact bank slip folder!)
+                    if (provider.deviceAlbums.isNotEmpty) ...[
+                      Text(
+                        s.t('เลือกอัลบั้มที่จะสแกน:', 'Folder to scan:'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 36,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                s.t('อัตโนมัติ (ทุกโฟลเดอร์)', 'Auto (All)'),
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              selected: _selectedAlbumId == null,
+                              onSelected: (_) =>
+                                  setState(() => _selectedAlbumId = null),
+                            ),
+                            const SizedBox(width: 6),
+                            ...provider.deviceAlbums.take(12).map((alb) {
+                              final selected = _selectedAlbumId == alb.id;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                    '${alb.name} (${alb.assetCount})',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  selected: selected,
+                                  onSelected: (_) =>
+                                      setState(() => _selectedAlbumId = alb.id),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -454,38 +541,123 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () => _runDeviceScan(forceRescan: true),
-                        icon: const Icon(Icons.refresh_rounded, size: 15),
-                        label: Text(
-                          s.t('ล้างแคชแล้วสแกนซ้ำทั้งหมด', 'Force Rescan All'),
-                          style: const TextStyle(fontSize: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        DropdownButton<int>(
+                          value: [30, 90, 365, 0]
+                                  .contains(provider.scanLookbackDays)
+                              ? provider.scanLookbackDays
+                              : 90,
+                          underline: const SizedBox.shrink(),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 30,
+                              child: Text(s.t('ย้อนหลัง 30 วัน', 'Last 30d')),
+                            ),
+                            DropdownMenuItem(
+                              value: 90,
+                              child: Text(s.t('ย้อนหลัง 90 วัน', 'Last 90d')),
+                            ),
+                            DropdownMenuItem(
+                              value: 365,
+                              child: Text(s.t('ย้อนหลัง 1 ปี', 'Last 1y')),
+                            ),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text(s.t('ทั้งหมด (ทุกช่วงเวลา)', 'All time')),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              provider.setAutoScanSettings(lookbackDays: v);
+                            }
+                          },
                         ),
-                      ),
-                    ),
-                  ],
-                  if (_lastSummary != null) ...[
-                    const Divider(height: 16),
-                    Text(
-                      s.t(
-                        'ผลล่าสุด: พบ ${_lastSummary!.albumsFound} อัลบั้ม • ตรวจ ${_lastSummary!.imagesChecked} รูป • เจอสลิป ${_lastSummary!.slipsFound} • อ่าน QR ${_lastSummary!.qrDecodedCount}',
-                        'Last scan: ${_lastSummary!.albumsFound} albums • ${_lastSummary!.imagesChecked} checked • ${_lastSummary!.slipsFound} slips • ${_lastSummary!.qrDecodedCount} QR',
-                      ),
-                      style: TextStyle(fontSize: 11.5, color: secondaryText),
-                    ),
-                    if (_lastSummary!.lastError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Debug: ${_lastSummary!.lastError}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.expense,
+                        TextButton.icon(
+                          onPressed: () => _runDeviceScan(forceRescan: true),
+                          icon: const Icon(Icons.refresh_rounded, size: 15),
+                          label: Text(
+                            s.t('ล้างแคชแล้วสแกนซ้ำ', 'Force Rescan'),
+                            style: const TextStyle(fontSize: 12),
                           ),
                         ),
-                      ),
+                      ],
+                    ),
+                  ],
+                  if (provider.lastScanSummary != null) ...[
+                    const Divider(height: 16),
+                    Builder(
+                      builder: (_) {
+                        final sum = provider.lastScanSummary!;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (sum.permissionDenied || sum.permissionLimited)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warning
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.warning_amber_rounded,
+                                          size: 18, color: AppColors.warning),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          sum.permissionDenied
+                                              ? s.t(
+                                                  'ยังไม่ได้อนุญาตสิทธิ์เข้าถึงรูปภาพ กรุณากดเปิดสิทธิ์ "อนุญาตทั้งหมด"',
+                                                  'Photo access denied. Tap to allow all photos.',
+                                                )
+                                              : s.t(
+                                                  'สิทธิ์รูปภาพจำกัด (Limited) แนะนำให้เลือก "อนุญาตทั้งหมด" เพื่ออ่านสลิปทุกใบ',
+                                                  'Limited photo access. Allow All Photos to read all slips.',
+                                                ),
+                                          style: const TextStyle(fontSize: 11.5),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            PhotoManager.openSetting(),
+                                        child: Text(s.t('ตั้งค่า', 'Fix')),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            Text(
+                              s.t(
+                                'ผลล่าสุด (${sum.permissionStateLabel}): อัลบั้ม ${sum.albumsFound} • ตรวจ ${sum.imagesChecked} รูป • อ่าน OCR ${sum.ocrNonEmptyCount} • อ่าน QR ${sum.qrDecodedCount} • เจอสลิป ${sum.slipsFound}',
+                                'Last scan (${sum.permissionStateLabel}): ${sum.albumsFound} albums • ${sum.imagesChecked} checked • ${sum.ocrNonEmptyCount} OCR • ${sum.qrDecodedCount} QR • ${sum.slipsFound} slips',
+                              ),
+                              style: TextStyle(
+                                  fontSize: 11.5, color: secondaryText),
+                            ),
+                            if (sum.lastError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Error: ${sum.lastError}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.expense,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ],
                 ],
               ),
@@ -537,8 +709,10 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               Text(
-                s.t('ย้อนหลัง ${provider.scanLookbackDays} วัน',
-                    'Last ${provider.scanLookbackDays} days'),
+                provider.scanLookbackDays == 0
+                    ? s.t('ทุกช่วงเวลา', 'All time')
+                    : s.t('ย้อนหลัง ${provider.scanLookbackDays} วัน',
+                        'Last ${provider.scanLookbackDays} days'),
                 style: TextStyle(fontSize: 12, color: secondaryText),
               ),
             ],

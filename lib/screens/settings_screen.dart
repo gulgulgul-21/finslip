@@ -484,12 +484,21 @@ class SettingsScreen extends StatelessWidget {
                   leading: const Icon(Icons.history_rounded),
                   title: Text(s.t('ช่วงเวลาย้อนหลังในการสแกน', 'Scan Lookback')),
                   trailing: DropdownButton<int>(
-                    value: provider.scanLookbackDays,
+                    value: [7, 14, 30, 90, 365, 0]
+                            .contains(provider.scanLookbackDays)
+                        ? provider.scanLookbackDays
+                        : 90,
                     underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 7, child: Text('7 วัน / days')),
-                      DropdownMenuItem(value: 14, child: Text('14 วัน / days')),
-                      DropdownMenuItem(value: 30, child: Text('30 วัน / days')),
+                    items: [
+                      const DropdownMenuItem(value: 7, child: Text('7 วัน / days')),
+                      const DropdownMenuItem(value: 14, child: Text('14 วัน / days')),
+                      const DropdownMenuItem(value: 30, child: Text('30 วัน / days')),
+                      const DropdownMenuItem(value: 90, child: Text('90 วัน / days')),
+                      const DropdownMenuItem(value: 365, child: Text('1 ปี / year')),
+                      DropdownMenuItem(
+                        value: 0,
+                        child: Text(s.t('ทั้งหมด', 'All time')),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) {
