@@ -1,0 +1,326 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../l10n/app_strings.dart';
+import '../models/transaction_model.dart';
+import '../providers/app_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/slip_image_viewer.dart';
+import '../widgets/transaction_tile.dart';
+import 'add_edit_transaction_screen.dart';
+
+class TransactionsScreen extends StatefulWidget {
+  const TransactionsScreen({super.key});
+
+  @override
+  State<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends State<TransactionsScreen> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  TransactionType? _typeFilter;
+  bool _slipOnly = false;
+  String? _accountFilterId;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final s = provider.strings;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final filtered = provider.transactions.where((tx) {
+      if (_typeFilter != null && tx.type != _typeFilter) return false;
+      if (_slipOnly && !tx.isAutoDetected) return false;
+      if (_accountFilterId != null &&
+          tx.accountId != _accountFilterId &&
+          tx.toAccountId != _accountFilterId) {
+        return false;
+      }
+      if (_query.isNotEmpty) {
+        final q = _query.toLowerCase();
+        final cat = provider.categoryMap[tx.categoryId];
+        final acc = provider.accountMap[tx.accountId];
+        final haystack = [
+          tx.note,
+          tx.merchantName ?? '',
+          tx.bankName ?? '',
+          tx.slipRefId ?? '',
+          tx.amount.toStringAsFixed(2),
+          cat?.nameTh ?? '',
+          cat?.nameEn ?? '',
+          acc?.name ?? '',
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    // Group by calendar day
+    final grouped = <DateTime, List<TransactionModel>>{};
+    for (final tx in filtered) {
+      final day = DateTime(tx.dateTime.year, tx.dateTime.month, tx.dateTime.day);
+      grouped.putIfAbsent(day, () => []).add(tx);
+    }
+    final sortedDays = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.t('รายการทั้งหมด', 'All Activity')),
+        actions: [
+          PopupMenuButton<String?>(
+            tooltip: s.t('กรองตามบัญชี', 'Filter by Wallet'),
+            icon: Icon(
+              Icons.account_balance_wallet_outlined,
+              color: _accountFilterId != null ? AppColors.primary : null,
+            ),
+            onSelected: (val) => setState(() => _accountFilterId = val),
+            itemBuilder: (_) => [
+              PopupMenuItem<String?>(
+                value: null,
+                child: Text(s.t('ทุกบัญชี', 'All Wallets')),
+              ),
+              ...provider.accounts.map(
+                (a) => PopupMenuItem<String?>(
+                  value: a.id,
+                  child: Text(a.name),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _query = v.trim()),
+              decoration: InputDecoration(
+                hintText: s.t(
+                  'ค้นหาร้านค้า บันทึก ธนาคาร หรือยอดเงิน...',
+                  'Search merchant, note, bank, amount...',
+                ),
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                FilterChip(
+                  label: Text(s.all),
+                  selected: _typeFilter == null && !_slipOnly,
+                  onSelected: (_) => setState(() {
+                    _typeFilter = null;
+                    _slipOnly = false;
+                  }),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: Text(s.expense),
+                  selected: _typeFilter == TransactionType.expense,
+                  onSelected: (v) => setState(
+                    () => _typeFilter = v ? TransactionType.expense : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: Text(s.income),
+                  selected: _typeFilter == TransactionType.income,
+                  onSelected: (v) => setState(
+                    () => _typeFilter = v ? TransactionType.income : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: Text(s.t('โอนเงิน', 'Transfer')),
+                  selected: _typeFilter == TransactionType.transfer,
+                  onSelected: (v) => setState(
+                    () => _typeFilter = v ? TransactionType.transfer : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  avatar: const Icon(Icons.qr_code_scanner_rounded, size: 15),
+                  label: Text(s.t('จากสลิป', 'From Slip')),
+                  selected: _slipOnly,
+                  onSelected: (v) => setState(() => _slipOnly = v),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: sortedDays.isEmpty
+                ? Center(
+                    child: Text(
+                      s.t('ไม่พบรายการที่ตรงกับเงื่อนไข',
+                          'No matching transactions'),
+                      style: TextStyle(
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.lightTextSecondary,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                    itemCount: sortedDays.length,
+                    itemBuilder: (context, dayIndex) {
+                      final day = sortedDays[dayIndex];
+                      final items = grouped[day]!;
+                      final dayNet = items.fold<double>(0.0, (sum, tx) {
+                        if (tx.type == TransactionType.income) {
+                          return sum + tx.amount;
+                        }
+                        if (tx.type == TransactionType.expense) {
+                          return sum - tx.amount;
+                        }
+                        return sum;
+                      });
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  s.formatDate(day),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? AppColors.darkTextSecondary
+                                        : AppColors.lightTextSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  AppStrings.formatBaht(
+                                    dayNet,
+                                    hide: provider.hideBalances,
+                                    showSign: true,
+                                    compact: true,
+                                  ),
+                                  style: AppTheme.numericStyle.copyWith(
+                                    fontSize: 12.5,
+                                    color: dayNet >= 0
+                                        ? AppColors.income
+                                        : AppColors.expense,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Card(
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < items.length; i++) ...[
+                                  Dismissible(
+                                    key: ValueKey(items[i].id),
+                                    direction: DismissDirection.endToStart,
+                                    background: Container(
+                                      alignment: Alignment.centerRight,
+                                      padding: const EdgeInsets.only(right: 20),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.expense
+                                            .withValues(alpha: 0.9),
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    onDismissed: (_) {
+                                      final removed = items[i];
+                                      provider.deleteTransaction(removed.id);
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            s.t('ลบรายการแล้ว', 'Transaction deleted'),
+                                          ),
+                                          action: SnackBarAction(
+                                            label: s.undo,
+                                            onPressed: () {
+                                              provider.saveTransaction(removed);
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: TransactionTile(
+                                      transaction: items[i],
+                                      onTap: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                AddEditTransactionScreen(
+                                              existing: items[i],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      onSlipTap: items[i].slipImagePath != null
+                                          ? () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      SlipImageViewer(
+                                                    imagePath: items[i]
+                                                        .slipImagePath!,
+                                                    title: items[i].bankName,
+                                                    subtitle:
+                                                        items[i].slipRefId,
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          : null,
+                                    ),
+                                  ),
+                                  if (i < items.length - 1)
+                                    const Divider(
+                                      height: 1,
+                                      indent: 70,
+                                      endIndent: 14,
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

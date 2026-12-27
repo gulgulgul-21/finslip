@@ -1,0 +1,176 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../l10n/app_strings.dart';
+import '../models/transaction_model.dart';
+import '../providers/app_provider.dart';
+import '../theme/app_theme.dart';
+import 'icon_picker_helper.dart';
+
+class TransactionTile extends StatelessWidget {
+  final TransactionModel transaction;
+  final VoidCallback? onTap;
+  final VoidCallback? onSlipTap;
+
+  const TransactionTile({
+    super.key,
+    required this.transaction,
+    this.onTap,
+    this.onSlipTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final s = provider.strings;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final cat = provider.categoryMap[transaction.categoryId];
+    final acc = provider.accountMap[transaction.accountId];
+    final toAcc = transaction.toAccountId != null
+        ? provider.accountMap[transaction.toAccountId!]
+        : null;
+
+    final isIncome = transaction.type == TransactionType.income;
+    final isTransfer = transaction.type == TransactionType.transfer;
+
+    final Color badgeColor = isTransfer
+        ? AppColors.transfer
+        : Color(cat?.colorValue ?? 0xFF6366F1);
+
+    final IconData iconData = isTransfer
+        ? Icons.swap_horiz_rounded
+        : AppIcons.fromKey(cat?.iconKey ?? 'other_expense');
+
+    final Color amountColor = isIncome
+        ? AppColors.income
+        : (isTransfer
+            ? AppColors.transfer
+            : theme.colorScheme.onSurface);
+
+    final String primaryTitle = transaction.merchantName?.trim().isNotEmpty == true
+        ? transaction.merchantName!
+        : (isTransfer
+            ? '${acc?.name ?? ''} → ${toAcc?.name ?? ''}'
+            : (cat?.displayName(provider.isThai) ?? s.expense));
+
+    final String subtitleText = [
+      if (cat != null && !isTransfer) cat.displayName(provider.isThai),
+      if (acc != null && !isTransfer) acc.name,
+      if (transaction.note.trim().isNotEmpty &&
+          transaction.note.trim() != primaryTitle)
+        transaction.note.trim(),
+    ].take(2).join(' • ');
+
+    final signedAmount = isIncome
+        ? transaction.amount
+        : (isTransfer ? transaction.amount : -transaction.amount);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(iconData, color: badgeColor, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          primaryTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (transaction.isAutoDetected) ...[
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: onSlipTap,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.qr_code_scanner_rounded,
+                                  size: 11,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'SLIP',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.colorScheme.primary,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitleText.isEmpty
+                        ? s.formatTime(transaction.dateTime)
+                        : '$subtitleText • ${s.formatTime(transaction.dateTime)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.lightTextSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              AppStrings.formatBaht(
+                signedAmount,
+                hide: provider.hideBalances,
+                showSign: !isTransfer,
+              ),
+              style: AppTheme.numericStyle.copyWith(
+                fontSize: 15,
+                color: amountColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
