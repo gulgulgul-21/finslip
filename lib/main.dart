@@ -31,7 +31,7 @@ class FinSlipApp extends StatelessWidget {
     final provider = context.watch<AppProvider>();
 
     return MaterialApp(
-      title: 'FinSlip',
+      title: 'Money Track',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
@@ -53,23 +53,30 @@ class _SplashView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.qr_code_scanner_rounded,
-                size: 48, color: AppColors.primary),
-            SizedBox(height: 14),
-            Text(
-              'FinSlip',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            Icon(
+              Icons.account_balance_wallet_outlined,
+              size: 46,
+              color: Theme.of(context).colorScheme.primary,
             ),
-            SizedBox(height: 16),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+            const SizedBox(height: 14),
+            const Text(
+              'Money Track',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
             ),
           ],
         ),

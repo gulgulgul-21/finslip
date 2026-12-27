@@ -102,6 +102,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
         filePath: picked.path,
         merchantRules: provider.merchantRules,
         accounts: provider.accounts,
+        ownerNameKeywords: provider.ownerNameKeywords,
         forceAccept: true,
       );
 
@@ -118,23 +119,31 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
           _type = parsed.suggestedType;
           _categoryId = parsed.suggestedCategoryId;
           _accountId = parsed.suggestedAccountId;
+          if (parsed.suggestedType == TransactionType.transfer &&
+              parsed.suggestedToAccountId != null) {
+            _toAccountId = parsed.suggestedToAccountId;
+          }
           _dateTime = parsed.transactionDate;
           if (parsed.merchantOrRecipient != null &&
               parsed.merchantOrRecipient!.isNotEmpty) {
             _merchantCtrl.text = parsed.merchantOrRecipient!;
           }
           if (_noteCtrl.text.isEmpty && parsed.bankName != null) {
-            _noteCtrl.text = 'สลิป ${parsed.bankName}';
+            _noteCtrl.text = parsed.classificationReason ?? 'สลิป ${parsed.bankName}';
           }
         });
+
+        final badge = parsed.suggestedType == TransactionType.transfer
+            ? provider.strings.t('โอนระหว่างบัญชี', 'Transfer')
+            : (parsed.suggestedType == TransactionType.income
+                ? provider.strings.t('รายรับ', 'Income')
+                : provider.strings.t('ใช้เงินจริง', 'Real Spend'));
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              provider.strings.t(
-                'อ่านสลิปสำเร็จ! ตรวจสอบข้อมูลแล้วกดบันทึกได้เลย',
-                'Slip scanned! Review the details and save.',
-              ),
+              '${provider.strings.t('อ่านสลิปสำเร็จ', 'Slip scanned')} ($badge)'
+              '${parsed.classificationReason != null ? ' • ${parsed.classificationReason}' : ''}',
             ),
           ),
         );

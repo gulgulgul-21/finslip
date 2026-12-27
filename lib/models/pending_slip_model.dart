@@ -21,6 +21,8 @@ class PendingSlipModel {
   final TransactionType suggestedType;
   final String suggestedCategoryId;
   final String suggestedAccountId;
+  final String? suggestedToAccountId;
+  final String? classificationReason;
   final DateTime transactionDate;
   final String? bankCode;
   final String? bankName;
@@ -41,6 +43,8 @@ class PendingSlipModel {
     this.suggestedType = TransactionType.expense,
     required this.suggestedCategoryId,
     required this.suggestedAccountId,
+    this.suggestedToAccountId,
+    this.classificationReason,
     required this.transactionDate,
     this.bankCode,
     this.bankName,
@@ -62,6 +66,8 @@ class PendingSlipModel {
     TransactionType? suggestedType,
     String? suggestedCategoryId,
     String? suggestedAccountId,
+    String? suggestedToAccountId,
+    String? classificationReason,
     DateTime? transactionDate,
     String? bankCode,
     String? bankName,
@@ -82,6 +88,8 @@ class PendingSlipModel {
       suggestedType: suggestedType ?? this.suggestedType,
       suggestedCategoryId: suggestedCategoryId ?? this.suggestedCategoryId,
       suggestedAccountId: suggestedAccountId ?? this.suggestedAccountId,
+      suggestedToAccountId: suggestedToAccountId ?? this.suggestedToAccountId,
+      classificationReason: classificationReason ?? this.classificationReason,
       transactionDate: transactionDate ?? this.transactionDate,
       bankCode: bankCode ?? this.bankCode,
       bankName: bankName ?? this.bankName,
@@ -104,6 +112,8 @@ class PendingSlipModel {
     'suggested_type': suggestedType.name,
     'suggested_category_id': suggestedCategoryId,
     'suggested_account_id': suggestedAccountId,
+    'suggested_to_account_id': suggestedToAccountId,
+    'classification_reason': classificationReason,
     'transaction_date': transactionDate.millisecondsSinceEpoch,
     'bank_code': bankCode,
     'bank_name': bankName,
@@ -128,6 +138,8 @@ class PendingSlipModel {
     suggestedCategoryId:
         map['suggested_category_id'] as String? ?? 'cat_other_exp',
     suggestedAccountId: map['suggested_account_id'] as String? ?? 'acc_kbank',
+    suggestedToAccountId: map['suggested_to_account_id'] as String?,
+    classificationReason: map['classification_reason'] as String?,
     transactionDate: DateTime.fromMillisecondsSinceEpoch(
       map['transaction_date'] as int? ?? DateTime.now().millisecondsSinceEpoch,
     ),

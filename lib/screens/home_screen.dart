@@ -60,7 +60,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'FinSlip',
+                    'Money Track',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,

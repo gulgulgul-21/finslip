@@ -41,13 +41,13 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           echo "APP_VERSION=v${VERSION}" >> "$GITHUB_ENV"
           mkdir -p release-apks
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-apks/FinSlip-v${VERSION}-arm64-v8a.apk"
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-apks/FinSlip-v${VERSION}-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-apks/MoneyTrack-v${VERSION}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-apks/MoneyTrack-v${VERSION}-armeabi-v7a.apk"
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: finslip-android-apks
+          name: money-track-android-apks
           path: release-apks/*.apk
 
       - name: Publish GitHub Release
@@ -60,22 +60,22 @@ jobs:
             RELEASE_TAG="${APP_VERSION}"
           fi
 
-          NOTES="### FinSlip ${RELEASE_TAG} — Minimal UI & Upgraded Offline Slip Scanner
-          - **ดีไซน์ใหม่แบบ Pure Minimal (สว่าง-ขาว-ดำสะอาดตา + โหมดมืด Zinc Neutral ไม่มีโทนเขียวดำ)**
-          - **อัปเกรดระบบสแกนสลิปธนาคารไทย**:
-            - แก้ปัญหา MediaStore filter บน Android ที่ข้ามไฟล์สลิปจากแอปธนาคาร
-            - เพิ่มระบบ **Skia MiniQR Crop Booster** ซูมครอปมุมล่างของสลิปเพื่ออ่าน QR ธนาคารไทยได้แม่นยำขึ้น
-            - เพิ่มตัวตรวจจับโครงสร้างสลิปภาษาไทย (เลขบัญชี xxx, ค่าธรรมเนียม 0.00, Ref ID, รูปแบบยอดเงิน)
-            - เพิ่มปุ่ม **ล้างแคชแล้วสแกนซ้ำทั้งหมด (Force Rescan)** และแสดงสถิติผลการสแกนจริง
+          NOTES="### Money Track ${RELEASE_TAG} — Renamed & Transfer vs Real Spend Classifier
+          - **เปลี่ยนชื่อแอปเป็น Money Track** ทั้งชื่อไอคอน Android/iOS และหน้าจอทั้งหมด
+          - **ระบบจำแนกสลิปอัตโนมัติ: โอนระหว่างบัญชีตัวเอง (Transfer) vs ใช้เงินจริง (Real Spend)**
+            - จับคู่เลขบัญชี 4 หลักท้ายของแต่ละบัญชี (ตั้งค่าได้ใน *ตั้งค่า → จัดการกระเป๋าเงิน*) เพื่อระบุบัญชีต้นทางและปลายทางอัตโนมัติ
+            - จับคู่ชื่อเจ้าของบัญชี (ตั้งค่าได้ใน *ตั้งค่า → จำแนกโอนเงินตัวเอง vs ใช้เงินจริง*)
+            - แยกการเติมเงินวอลเล็ต/ออมเงิน (TrueMoney, MAKE, Kept, Dime) ออกจากการจ่ายร้านค้า/บิลจริง
+            - รายการที่เป็น **Transfer** จะโอนยอดระหว่างกระเป๋าโดย **ไม่ไปบวกเพิ่มในกราฟรายจ่ายจริง**
 
-          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับเวอร์ชันเดิมได้ทันที)
-          - **มือถือ Android 64-bit (แนะนำ):** \`FinSlip-${RELEASE_TAG}-arm64-v8a.apk\`
-          - **มือถือ Android รุ่นเก่า 32-bit:** \`FinSlip-${RELEASE_TAG}-armeabi-v7a.apk\`"
+          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับเวอร์ชันเดิมได้ทันที ข้อมูลเดิมไม่หาย)
+          - **มือถือ Android 64-bit (แนะนำ):** \`MoneyTrack-${RELEASE_TAG}-arm64-v8a.apk\`
+          - **มือถือ Android รุ่นเก่า 32-bit:** \`MoneyTrack-${RELEASE_TAG}-armeabi-v7a.apk\`"
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             gh release create "$RELEASE_TAG" release-apks/*.apk \
-              --title "FinSlip $RELEASE_TAG — Minimal UI & Slip Scanner Fix" \
+              --title "Money Track $RELEASE_TAG — Android APK" \
               --notes "$NOTES"
           fi

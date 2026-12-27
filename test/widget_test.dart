@@ -34,7 +34,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('FinSlip'), findsOneWidget);
+    expect(find.text('Money Track'), findsOneWidget);
     expect(find.text('ยอดเงินคงเหลือรวม'), findsOneWidget);
 
     // Switch to Analytics tab

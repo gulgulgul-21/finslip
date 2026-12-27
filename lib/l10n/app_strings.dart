@@ -76,7 +76,7 @@ class AppStrings {
   String get navSettings => t('ตั้งค่า', 'Settings');
 
   // Common
-  String get appName => 'FinSlip';
+  String get appName => 'Money Track';
   String get income => t('รายรับ', 'Income');
   String get expense => t('รายจ่าย', 'Expense');
   String get transfer => t('โอนระหว่างบัญชี', 'Transfer');

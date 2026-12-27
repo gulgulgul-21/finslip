@@ -43,7 +43,7 @@ void main() {
 
     // Export full backup JSON and restore into same DB after deletion
     final backup = await dbHelper.exportAllData();
-    expect(backup['app'], 'FinSlip');
+    expect(backup['app'], 'Money Track');
 
     await dbHelper.deleteTransaction('tx_test_1');
     expect((await dbHelper.getTransactions()).isEmpty, isTrue);
@@ -57,7 +57,7 @@ void main() {
     // Demo dataset loader works cleanly
     await dbHelper.loadDemoData();
     expect((await dbHelper.getTransactions()).length, greaterThan(10));
-    expect((await dbHelper.getPendingSlips()).length, 2);
+    expect((await dbHelper.getPendingSlips()).length, 3);
 
     await dbHelper.close();
   });

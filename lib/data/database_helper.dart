@@ -13,7 +13,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
 
   Database? _db;
   final String? customPath;
@@ -37,8 +37,25 @@ class DatabaseHelper {
       options: OpenDatabaseOptions(
         version: _dbVersion,
         onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
       ),
     );
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _safeAddColumn(db, 'accounts', 'account_last4 TEXT');
+      await _safeAddColumn(db, 'pending_slips', 'suggested_to_account_id TEXT');
+      await _safeAddColumn(db, 'pending_slips', 'classification_reason TEXT');
+    }
+  }
+
+  Future<void> _safeAddColumn(Database db, String table, String columnDef) async {
+    try {
+      await db.execute('ALTER TABLE $table ADD COLUMN $columnDef');
+    } catch (_) {
+      // Ignore if column already exists
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -48,6 +65,7 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         type TEXT NOT NULL,
         bank_code TEXT,
+        account_last4 TEXT,
         icon_key TEXT NOT NULL,
         color_value INTEGER NOT NULL,
         initial_balance REAL NOT NULL DEFAULT 0,
@@ -145,6 +163,8 @@ class DatabaseHelper {
         suggested_type TEXT NOT NULL,
         suggested_category_id TEXT NOT NULL,
         suggested_account_id TEXT NOT NULL,
+        suggested_to_account_id TEXT,
+        classification_reason TEXT,
         transaction_date INTEGER NOT NULL,
         bank_code TEXT,
         bank_name TEXT,
@@ -425,7 +445,7 @@ class DatabaseHelper {
   Future<Map<String, dynamic>> exportAllData() async {
     final db = await database;
     return {
-      'app': 'FinSlip',
+      'app': 'Money Track',
       'schema_version': _dbVersion,
       'exported_at': DateTime.now().toIso8601String(),
       'accounts': await db.query('accounts'),

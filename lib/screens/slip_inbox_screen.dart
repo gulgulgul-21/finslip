@@ -107,6 +107,11 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
     var selectedType = slip.suggestedType;
     var selectedCategoryId = slip.suggestedCategoryId;
     var selectedAccountId = slip.suggestedAccountId;
+    var selectedToAccountId = slip.suggestedToAccountId ??
+        provider.accounts
+            .where((a) => a.id != selectedAccountId)
+            .firstOrNull
+            ?.id;
 
     showModalBottomSheet(
       context: context,
@@ -146,12 +151,16 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   SegmentedButton<TransactionType>(
                     segments: [
                       ButtonSegment(
                         value: TransactionType.expense,
-                        label: Text(s.expense),
+                        label: Text(s.t('ใช้เงินจริง', 'Spend')),
+                      ),
+                      ButtonSegment(
+                        value: TransactionType.transfer,
+                        label: Text(s.t('โอนบัญชีตัวเอง', 'Transfer')),
                       ),
                       ButtonSegment(
                         value: TransactionType.income,
@@ -179,24 +188,28 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       labelText: s.t('ร้านค้า / ผู้รับเงิน', 'Merchant / Recipient'),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCategoryId,
-                    decoration: InputDecoration(
-                      labelText: s.t('หมวดหมู่', 'Category'),
+                  if (selectedType != TransactionType.transfer) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedCategoryId,
+                      decoration: InputDecoration(
+                        labelText: s.t('หมวดหมู่', 'Category'),
+                      ),
+                      items: cats
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text(c.displayName(provider.isThai)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setModalState(() => selectedCategoryId = v);
+                        }
+                      },
                     ),
-                    items: cats
-                        .map(
-                          (c) => DropdownMenuItem(
-                            value: c.id,
-                            child: Text(c.displayName(provider.isThai)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => selectedCategoryId = v);
-                    },
-                  ),
+                  ],
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: provider.accounts
@@ -206,7 +219,9 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                             ? provider.accounts.first.id
                             : null),
                     decoration: InputDecoration(
-                      labelText: s.t('บัญชี / กระเป๋าเงิน', 'Wallet / Account'),
+                      labelText: selectedType == TransactionType.transfer
+                          ? s.t('จากบัญชีต้นทาง', 'From Account')
+                          : s.t('บัญชี / กระเป๋าเงิน', 'Wallet / Account'),
                     ),
                     items: provider.accounts
                         .map(
@@ -220,6 +235,32 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                       if (v != null) setModalState(() => selectedAccountId = v);
                     },
                   ),
+                  if (selectedType == TransactionType.transfer) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: provider.accounts
+                              .any((a) => a.id == selectedToAccountId)
+                          ? selectedToAccountId
+                          : null,
+                      decoration: InputDecoration(
+                        labelText: s.t('ไปยังบัญชีปลายทาง', 'To Account'),
+                      ),
+                      items: provider.accounts
+                          .where((a) => a.id != selectedAccountId)
+                          .map(
+                            (a) => DropdownMenuItem(
+                              value: a.id,
+                              child: Text(a.name),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setModalState(() => selectedToAccountId = v);
+                        }
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   Row(
                     children: [
@@ -243,6 +284,10 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                               suggestedType: selectedType,
                               suggestedCategoryId: selectedCategoryId,
                               suggestedAccountId: selectedAccountId,
+                              suggestedToAccountId:
+                                  selectedType == TransactionType.transfer
+                                      ? selectedToAccountId
+                                      : null,
                               merchantOrRecipient:
                                   merchantCtrl.text.trim().isEmpty
                                       ? null
@@ -522,8 +567,8 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     const SizedBox(height: 6),
                     Text(
                       s.t(
-                        'กด "สแกนหาสลิปใหม่ในเครื่อง" หรือ "เลือกรูปสลิป" ด้านบน และคุณสามารถกด "แชร์" สลิปจากแอปธนาคารมาที่ FinSlip ได้ทันที',
-                        'Tap "Scan Device for Slips" or "Pick Photos" above, or share a slip directly from your banking app into FinSlip.',
+                        'กด "สแกนหาสลิปใหม่ในเครื่อง" หรือ "เลือกรูปสลิป" ด้านบน และคุณสามารถกด "แชร์" สลิปจากแอปธนาคารมาที่ Money Track ได้ทันที',
+                        'Tap "Scan Device for Slips" or "Pick Photos" above, or share a slip directly from your banking app into Money Track.',
                       ),
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12.5, color: secondaryText),
@@ -555,9 +600,21 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
 
     final cat = provider.categoryMap[slip.suggestedCategoryId];
     final acc = provider.accountMap[slip.suggestedAccountId];
+    final toAcc = slip.suggestedToAccountId != null
+        ? provider.accountMap[slip.suggestedToAccountId!]
+        : null;
     final bankInfo = SeedData.bankByCode(slip.bankCode);
     final hasFile =
         slip.imagePath.isNotEmpty && File(slip.imagePath).existsSync();
+
+    final isTransfer = slip.suggestedType == TransactionType.transfer;
+    final isIncome = slip.suggestedType == TransactionType.income;
+    final classColor = isTransfer
+        ? AppColors.transfer
+        : (isIncome ? AppColors.income : AppColors.expense);
+    final classLabel = isTransfer
+        ? s.t('โอนระหว่างบัญชี', 'Transfer')
+        : (isIncome ? s.t('รายรับ', 'Income') : s.t('ใช้เงินจริง', 'Real Spend'));
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -607,11 +664,47 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: classColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isTransfer
+                                        ? Icons.swap_horiz_rounded
+                                        : (isIncome
+                                            ? Icons.south_west_rounded
+                                            : Icons.shopping_bag_outlined),
+                                    size: 12,
+                                    color: classColor,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    classLabel,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: classColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
@@ -623,12 +716,11 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                                     slip.bankName ??
                                     'SLIP',
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
                             Text(
                               '${(slip.confidence * 100).round()}%',
                               style: TextStyle(
@@ -637,15 +729,15 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                                 color: secondaryText,
                               ),
                             ),
-                            if (slip.isPossibleDuplicate) ...[
-                              const SizedBox(width: 6),
+                            if (slip.isPossibleDuplicate)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 7,
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.warning.withValues(alpha: 0.16),
+                                  color:
+                                      AppColors.warning.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -657,7 +749,6 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -665,16 +756,16 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                           AppStrings.formatBaht(slip.amount),
                           style: AppTheme.numericStyle.copyWith(
                             fontSize: 22,
-                            color: slip.suggestedType == TransactionType.income
-                                ? AppColors.income
-                                : AppColors.expense,
+                            color: classColor,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           slip.merchantOrRecipient ??
-                              slip.bankName ??
-                              s.t('รายการจากสลิป', 'Bank Slip'),
+                              (isTransfer
+                                  ? '${acc?.name ?? ''} → ${toAcc?.name ?? s.t('บัญชีปลายทาง', 'Target Account')}'
+                                  : (slip.bankName ??
+                                      s.t('รายการจากสลิป', 'Bank Slip'))),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -682,6 +773,20 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        if (slip.classificationReason != null &&
+                            slip.classificationReason!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            slip.classificationReason!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: classColor.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 2),
                         Text(
                           '${s.formatDate(slip.transactionDate)} ${s.formatTime(slip.transactionDate)}'
@@ -698,7 +803,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  if (cat != null)
+                  if (!isTransfer && cat != null)
                     Chip(
                       visualDensity: VisualDensity.compact,
                       avatar: Icon(
@@ -720,7 +825,9 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                         color: Color(acc.colorValue),
                       ),
                       label: Text(
-                        acc.name,
+                        isTransfer && toAcc != null
+                            ? '${acc.name} → ${toAcc.name}'
+                            : acc.name,
                         style: const TextStyle(fontSize: 11.5),
                       ),
                     ),

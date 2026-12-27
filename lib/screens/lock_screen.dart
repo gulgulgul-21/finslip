@@ -28,8 +28,8 @@ class _LockScreenState extends State<LockScreen> {
     if (!provider.biometricEnabled) return;
     final ok = await provider.securityService.authenticateWithBiometrics(
       reason: provider.strings.t(
-        'ยืนยันตัวตนเพื่อเข้าใช้งาน FinSlip',
-        'Authenticate to unlock FinSlip',
+        'ยืนยันตัวตนเพื่อเข้าใช้งาน Money Track',
+        'Authenticate to unlock Money Track',
       ),
     );
     if (ok && mounted) {
@@ -103,7 +103,7 @@ class _LockScreenState extends State<LockScreen> {
                   ),
                   const SizedBox(height: 20),
                   const Text(
-                    'FinSlip',
+                    'Money Track',
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 6),

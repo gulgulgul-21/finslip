@@ -152,4 +152,95 @@ xxx-x-x9876-x
       expect(parsed.amount, 0.0);
     });
   });
+
+  group('ThaiSlipParser - Transfer vs Real Spending Classifier', () {
+    final accountsWithLast4 = defaultAccounts.map((a) {
+      if (a.id == 'acc_kbank') return a.copyWith(accountLast4: '1234');
+      if (a.id == 'acc_scb') return a.copyWith(accountLast4: '5678');
+      return a;
+    }).toList();
+
+    test('classifies own-account slip as Transfer when both sender & receiver match last 4 digits',
+        () {
+      const ocr = '''
+K PLUS
+27 69 15:10
+xxx-x-x1234-x
+xxx-x-x5678-x
+0142512271510889900
+5,000.00
+0.00
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: ocr,
+        merchantRules: defaultRules,
+        accounts: accountsWithLast4,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.suggestedType, TransactionType.transfer);
+      expect(parsed.suggestedAccountId, 'acc_kbank');
+      expect(parsed.suggestedToAccountId, 'acc_scb');
+      expect(parsed.classificationReason, contains('โอนระหว่างบัญชีตัวเอง'));
+    });
+
+    test('classifies slip as Transfer when recipient matches configured owner name',
+        () {
+      const ocr = '''
+SCB EASY
+Transfer Successful
+From: Somchai Jaidee
+To: Somchai Jaidee
+Amount 3,500.00 THB
+Fee 0.00 THB
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: ocr,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+        ownerNameKeywords: const ['Somchai'],
+      );
+
+      expect(parsed.suggestedType, TransactionType.transfer);
+      expect(parsed.classificationReason, contains('เจ้าของบัญชี'));
+    });
+
+    test('classifies TrueMoney Wallet Top-Up as Transfer to TrueMoney wallet', () {
+      const ocr = '''
+K PLUS
+Top Up e-Wallet
+TrueMoney Wallet
+Amount 1,000.00 THB
+Fee 0.00 THB
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: ocr,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+      );
+
+      expect(parsed.suggestedType, TransactionType.transfer);
+      expect(parsed.suggestedToAccountId, 'acc_truemoney');
+    });
+
+    test('classifies merchant / bill payment slip as Real Spending (expense)', () {
+      const ocr = '''
+SCB EASY
+Payment Completed
+Biller: 7-Eleven CP ALL Co., Ltd.
+Amount 245.00 THB
+Fee 0.00 THB
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: ocr,
+        merchantRules: defaultRules,
+        accounts: accountsWithLast4,
+        ownerNameKeywords: const ['Somchai'],
+      );
+
+      expect(parsed.suggestedType, TransactionType.expense);
+      expect(parsed.suggestedToAccountId, isNull);
+      expect(parsed.classificationReason, contains('ใช้เงินจริง'));
+    });
+  });
 }

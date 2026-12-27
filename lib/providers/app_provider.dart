@@ -51,6 +51,7 @@ class AppProvider extends ChangeNotifier {
   bool autoScanOnOpen = true;
   bool autoApproveHighConfidence = false;
   int scanLookbackDays = 30;
+  List<String> ownerNameKeywords = [];
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   // Security state
@@ -79,6 +80,7 @@ class AppProvider extends ChangeNotifier {
     autoApproveHighConfidence =
         prefs.getBool('auto_approve_high_confidence') ?? false;
     scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 30;
+    ownerNameKeywords = prefs.getStringList('owner_name_keywords') ?? [];
 
     // Clear old v1 scan cache once so slips missed by v1.0.0 get re-scanned cleanly
     final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
@@ -111,6 +113,16 @@ class AppProvider extends ChangeNotifier {
   }
 
   // --- Preferences ---
+  Future<void> setOwnerNameKeywords(List<String> keywords) async {
+    ownerNameKeywords = keywords
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('owner_name_keywords', ownerNameKeywords);
+    notifyListeners();
+  }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
     final prefs = await SharedPreferences.getInstance();
@@ -389,6 +401,7 @@ class AppProvider extends ChangeNotifier {
       final summary = await slipScanner.scanDeviceForNewSlips(
         merchantRules: merchantRules,
         accounts: accounts,
+        ownerNameKeywords: ownerNameKeywords,
         lookbackDays: scanLookbackDays,
         forceRescan: forceRescan,
         onProgress: (checked, total) {
@@ -422,6 +435,7 @@ class AppProvider extends ChangeNotifier {
       filePath: filePath,
       merchantRules: merchantRules,
       accounts: accounts,
+      ownerNameKeywords: ownerNameKeywords,
       forceAccept: true,
     );
     if (slip != null) {
@@ -440,15 +454,31 @@ class AppProvider extends ChangeNotifier {
     PendingSlipModel slip, {
     bool learnMerchantRule = true,
   }) async {
+    String? toAccId;
+    if (slip.suggestedType == TransactionType.transfer) {
+      toAccId = slip.suggestedToAccountId;
+      if (toAccId == null || toAccId == slip.suggestedAccountId) {
+        final alt = accounts
+            .where((a) => a.id != slip.suggestedAccountId)
+            .firstOrNull;
+        toAccId = alt?.id;
+      }
+    }
+
     final tx = TransactionModel(
       id: _uuid.v4(),
       type: slip.suggestedType,
       amount: slip.amount,
       categoryId: slip.suggestedCategoryId,
       accountId: slip.suggestedAccountId,
+      toAccountId: toAccId,
       dateTime: slip.transactionDate,
       note: slip.merchantOrRecipient ??
-          (slip.bankName != null ? 'สลิป ${slip.bankName}' : 'สลิปอัตโนมัติ'),
+          (slip.suggestedType == TransactionType.transfer
+              ? (slip.classificationReason ?? 'โอนระหว่างบัญชี')
+              : (slip.bankName != null
+                  ? 'สลิป ${slip.bankName}'
+                  : 'สลิปอัตโนมัติ')),
       merchantName: slip.merchantOrRecipient,
       slipImagePath: slip.imagePath.isEmpty ? null : slip.imagePath,
       slipRefId: slip.slipRefId,
@@ -460,9 +490,9 @@ class AppProvider extends ChangeNotifier {
     await db.upsertTransaction(tx);
     await db.updatePendingSlipStatus(slip.id, SlipStatus.approved);
 
-    // Smart Learning: if user assigned a non-default category to a named merchant,
-    // remember it for future auto-scanned slips!
+    // Smart Learning: only learn merchant category rules for real spending
     if (learnMerchantRule &&
+        slip.suggestedType == TransactionType.expense &&
         slip.merchantOrRecipient != null &&
         slip.merchantOrRecipient!.trim().length >= 3 &&
         slip.suggestedCategoryId != 'cat_other_exp') {

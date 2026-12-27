@@ -60,14 +60,14 @@ class BackupExportService {
 
     final dir = await getApplicationDocumentsDirectory();
     final ts = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final file = File(p.join(dir.path, 'FinSlip_Transactions_$ts.csv'));
+    final file = File(p.join(dir.path, 'MoneyTrack_Transactions_$ts.csv'));
     await file.writeAsString(buffer.toString(), encoding: utf8);
 
     if (shareFile) {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          text: 'FinSlip Transactions CSV Export',
+          text: 'Money Track Transactions CSV Export',
         ),
       );
     }
@@ -81,21 +81,21 @@ class BackupExportService {
 
     final dir = await getApplicationDocumentsDirectory();
     final ts = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final file = File(p.join(dir.path, 'FinSlip_Backup_$ts.json'));
+    final file = File(p.join(dir.path, 'MoneyTrack_Backup_$ts.json'));
     await file.writeAsString(jsonString, encoding: utf8);
 
     if (shareFile) {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          text: 'FinSlip Full Backup JSON',
+          text: 'Money Track Full Backup JSON',
         ),
       );
     }
     return file;
   }
 
-  /// Lets the user pick a FinSlip JSON backup file and restores all data locally.
+  /// Lets the user pick a Money Track (or legacy FinSlip) JSON backup file and restores all data locally.
   Future<bool> importJsonBackup() async {
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
@@ -106,8 +106,9 @@ class BackupExportService {
     final file = File(files.first.path!);
     final raw = await file.readAsString(encoding: utf8);
     final decoded = jsonDecode(raw);
-    if (decoded is! Map<String, dynamic> || decoded['app'] != 'FinSlip') {
-      throw const FormatException('Invalid FinSlip backup file');
+    if (decoded is! Map<String, dynamic> ||
+        (decoded['app'] != 'Money Track' && decoded['app'] != 'FinSlip')) {
+      throw const FormatException('Invalid Money Track backup file');
     }
 
     await _db.importAllData(decoded);

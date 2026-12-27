@@ -53,6 +53,7 @@ class SlipScannerService {
   Future<DeviceScanSummary> scanDeviceForNewSlips({
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
+    List<String> ownerNameKeywords = const [],
     int lookbackDays = 14,
     int maxImagesPerScan = 80,
     bool forceRescan = false,
@@ -157,6 +158,7 @@ class SlipScannerService {
           imageHeight: item.asset.height > 0 ? item.asset.height : null,
           merchantRules: merchantRules,
           accounts: accounts,
+          ownerNameKeywords: ownerNameKeywords,
         );
 
         if (analysis.error != null) {
@@ -180,6 +182,8 @@ class SlipScannerService {
             suggestedType: parsed.suggestedType,
             suggestedCategoryId: parsed.suggestedCategoryId,
             suggestedAccountId: parsed.suggestedAccountId,
+            suggestedToAccountId: parsed.suggestedToAccountId,
+            classificationReason: parsed.classificationReason,
             transactionDate: parsed.transactionDate,
             bankCode: parsed.bankCode,
             bankName: parsed.bankName,
@@ -222,6 +226,7 @@ class SlipScannerService {
     required String filePath,
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
+    List<String> ownerNameKeywords = const [],
     bool forceAccept = true,
   }) async {
     final file = File(filePath);
@@ -239,6 +244,7 @@ class SlipScannerService {
         fallbackDate: await file.lastModified(),
         merchantRules: merchantRules,
         accounts: accounts,
+        ownerNameKeywords: ownerNameKeywords,
       );
 
       final parsed = analysis.parsed;
@@ -256,6 +262,8 @@ class SlipScannerService {
         suggestedType: parsed.suggestedType,
         suggestedCategoryId: parsed.suggestedCategoryId,
         suggestedAccountId: parsed.suggestedAccountId,
+        suggestedToAccountId: parsed.suggestedToAccountId,
+        classificationReason: parsed.classificationReason,
         transactionDate: parsed.transactionDate,
         bankCode: parsed.bankCode,
         bankName: parsed.bankName,
@@ -295,6 +303,7 @@ class SlipScannerService {
     int? imageHeight,
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
+    List<String> ownerNameKeywords = const [],
   }) async {
     try {
       final inputImage = InputImage.fromFilePath(file.path);
@@ -315,10 +324,6 @@ class SlipScannerService {
       };
 
       // Step 2: QR Crop Booster!
-      // Thai bank slips (K PLUS, SCB, KTB, BBL, KMA, ttb) put a small colored
-      // MiniQR in the bottom half / bottom-right corner that full-image ML Kit
-      // often misses due to internal downscaling. If OCR sees any digits/text
-      // and full-image QR found nothing, crop & upscale the bottom regions!
       if (qrPayloads.isEmpty && recognizedText.text.trim().length >= 8) {
         final croppedQrs = await _scanCroppedMiniQrRegions(
           file: file,
@@ -336,6 +341,7 @@ class SlipScannerService {
         imageHeight: imageHeight,
         merchantRules: merchantRules,
         accounts: accounts,
+        ownerNameKeywords: ownerNameKeywords,
       );
 
       return (parsed: parsed, qrFound: qrPayloads.isNotEmpty, error: null);
