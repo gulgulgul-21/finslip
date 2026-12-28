@@ -746,12 +746,7 @@ class AppProvider extends ChangeNotifier {
       }
     }
 
-    final cleanNote = slip.suggestedType == TransactionType.transfer
-        ? (slip.classificationReason ?? 'โอนบัญชีตัวเอง')
-        : (slip.merchantOrRecipient ??
-            (slip.bankName != null
-                ? 'สลิป ${slip.bankName}'
-                : 'สลิปอัตโนมัติ'));
+    final cleanNote = slip.merchantOrRecipient?.trim() ?? '';
 
     final tx = TransactionModel(
       id: _uuid.v4(),

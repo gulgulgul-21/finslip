@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/seed_data.dart';
 import '../l10n/app_strings.dart';
 import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
@@ -25,6 +26,8 @@ class TransactionTile extends StatelessWidget {
     final s = provider.strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     final cat = provider.categoryMap[transaction.categoryId];
 
@@ -43,28 +46,37 @@ class TransactionTile extends StatelessWidget {
         ? AppColors.income
         : (isTransfer ? AppColors.transfer : theme.colorScheme.onSurface);
 
-    final String primaryTitle =
-        transaction.merchantName?.trim().isNotEmpty == true
-            ? transaction.merchantName!
-            : (isTransfer
-                ? s.t('โอนบัญชีตัวเอง', 'Self Transfer')
-                : (cat?.displayName(provider.isThai) ?? s.expense));
+    final catName = cat?.displayName(provider.isThai) ?? s.expense;
+    final merchant = transaction.merchantName?.trim() ?? '';
+    final note = transaction.note.trim();
 
-    final String subtitleText = [
-      if (isIncome && transaction.merchantName?.trim().isNotEmpty == true)
-        '${s.t('จาก', 'From')}: ${cat?.displayName(provider.isThai) ?? s.income}'
-      else if (cat != null && !isTransfer)
-        cat.displayName(provider.isThai),
-      if (transaction.bankName != null && transaction.bankName!.isNotEmpty)
-        transaction.bankName!,
-      if (transaction.note.trim().isNotEmpty &&
-          transaction.note.trim() != primaryTitle)
-        transaction.note.trim(),
-    ].take(2).join(' • ');
+    final String primaryTitle = merchant.isNotEmpty
+        ? merchant
+        : (note.isNotEmpty
+            ? note
+            : (isTransfer ? s.t('โอนตัวเอง', 'Transfer') : catName));
+
+    // Crisp short bank label (e.g. KBANK, BBL, SCB) instead of verbose bank string
+    final shortBank = SeedData.bankByCode(transaction.bankCode)?.shortName ??
+        transaction.bankName?.trim();
+
+    // Never repeat primaryTitle in subtitle; keep subtitle ultra-clean (max 2 items)
+    final subtitleParts = <String>[];
+    if (!isTransfer && primaryTitle != catName) {
+      subtitleParts.add(catName);
+    }
+    if (shortBank != null && shortBank.isNotEmpty) {
+      subtitleParts.add(shortBank);
+    }
+    subtitleParts.add(s.formatTime(transaction.dateTime));
+
+    final subtitleText = subtitleParts.take(3).join(' · ');
 
     final signedAmount = isIncome
         ? transaction.amount
         : (isTransfer ? transaction.amount : -transaction.amount);
+
+    final tags = AppProvider.parseTags(transaction.tags);
 
     return InkWell(
       onTap: onTap,
@@ -74,116 +86,69 @@ class TransactionTile extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.12),
-                borderRadius: BorderRadius.circular(14),
+                color: badgeColor.withValues(alpha: isDark ? 0.16 : 0.10),
+                borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(iconData, color: badgeColor, size: 22),
+              child: Icon(iconData, color: badgeColor, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    primaryTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
                       Flexible(
                         child: Text(
-                          primaryTitle,
+                          subtitleText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: secondaryText,
                           ),
                         ),
                       ),
-                      if (transaction.isAutoDetected) ...[
+                      if (onSlipTap != null) ...[
                         const SizedBox(width: 6),
                         GestureDetector(
                           onTap: onSlipTap,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? AppColors.darkSurfaceElevated
-                                  : AppColors.lightSurfaceElevated,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.qr_code_scanner_rounded,
-                                  size: 11,
-                                  color: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.7),
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  'SLIP',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.7),
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          child: Icon(
+                            Icons.receipt_outlined,
+                            size: 13.5,
+                            color: secondaryText,
                           ),
                         ),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitleText.isEmpty
-                        ? s.formatTime(transaction.dateTime)
-                        : '$subtitleText • ${s.formatTime(transaction.dateTime)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary,
-                    ),
-                  ),
-                  if (AppProvider.parseTags(transaction.tags).isNotEmpty) ...[
+                  if (tags.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 5,
                       runSpacing: 3,
-                      children: AppProvider.parseTags(transaction.tags)
+                      children: tags
                           .take(3)
                           .map(
-                            (tag) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.darkSurfaceElevated
-                                    : AppColors.lightSurfaceElevated,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '#$tag',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : AppColors.lightTextSecondary,
-                                ),
+                            (tag) => Text(
+                              '#$tag',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: secondaryText,
                               ),
                             ),
                           )

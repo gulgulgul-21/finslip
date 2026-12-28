@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 
 import '../models/category_model.dart';
-import '../models/merchant_rule_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/category_editor_sheet.dart';
@@ -33,7 +31,7 @@ class SettingsScreen extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        s.t('จัดการหมวดหมู่', 'Manage Categories'),
+                        s.t('หมวดหมู่', 'Categories'),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -42,7 +40,7 @@ class SettingsScreen extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: () => showCategoryEditorSheet(ctx),
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: Text(s.t('เพิ่มหมวดหมู่', 'Add')),
+                        label: Text(s.t('เพิ่ม', 'Add')),
                       ),
                     ],
                   ),
@@ -92,12 +90,6 @@ class SettingsScreen extends StatelessWidget {
             cat.displayName(p.isThai),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
-            cat.isDefault
-                ? p.strings.t('หมวดเริ่มต้น (แตะเพื่อแก้ไข)', 'Default (tap to edit)')
-                : p.strings.t('หมวดหมู่ที่คุณสร้างเอง', 'Custom category'),
-            style: const TextStyle(fontSize: 12),
-          ),
           onTap: () => showCategoryEditorSheet(
             context,
             existing: cat,
@@ -114,201 +106,6 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showTransferProfileDialog(BuildContext context) {
-    final provider = context.read<AppProvider>();
-    final s = provider.strings;
-    final nameCtrl = TextEditingController(
-      text: provider.ownerNameKeywords.join(', '),
-    );
-    final last4Ctrl = TextEditingController(
-      text: provider.ownAccountLast4List.join(', '),
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          s.t('ตั้งค่าจำแนกโอนเงินตัวเอง vs ใช้เงินจริง',
-              'Transfer vs Real Spend Setup'),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                s.t(
-                  'ใส่เลขบัญชี 4 หลักท้ายของบัญชีคุณ และ/หรือ ชื่อของคุณ (คั่นด้วยเครื่องหมาย ,) เพื่อให้ระบบรู้ทันทีเมื่อสลิปเป็นการโอนเข้าบัญชีตัวเอง',
-                  'Enter your own account last-4 digits and/or your name(s) separated by commas so self-transfers are detected automatically.',
-                ),
-                style: const TextStyle(fontSize: 12.5),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: last4Ctrl,
-                keyboardType: TextInputType.text,
-                decoration: InputDecoration(
-                  labelText:
-                      s.t('เลขบัญชี 4 หลักท้ายของฉัน', 'My Account Last-4 Digits'),
-                  hintText: '1234, 5678, 9012',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(
-                  labelText: s.t('ชื่อเจ้าของบัญชี', 'Owner Name(s)'),
-                  hintText: s.t('เช่น Somchai, สมชาย', 'e.g. Somchai, Jaidee'),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              await provider.setTransferProfile(
-                ownerNames: nameCtrl.text.split(','),
-                accountLast4: last4Ctrl.text.split(','),
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(s.save),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showManageMerchantRules(BuildContext context) {
-    final s = context.read<AppProvider>().strings;
-    final kwCtrl = TextEditingController();
-    String catId = 'cat_food';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Consumer<AppProvider>(
-        builder: (ctx, p, _) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.72,
-          builder: (_, scrollCtrl) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.t('กฎจัดหมวดหมู่สลิปอัจฉริยะ', 'Smart Auto-Category Rules'),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  s.t(
-                    'เมื่อสลิปมีคำเหล่านี้ ระบบจะเลือกหมวดหมู่ให้อัตโนมัติทันที',
-                    'Slips containing these keywords are auto-categorized offline.',
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 12),
-                StatefulBuilder(
-                  builder: (_, setRowState) {
-                    final expenseCats = p.categories
-                        .where((c) => c.kind == CategoryKind.expense)
-                        .toList();
-                    if (!expenseCats.any((c) => c.id == catId) &&
-                        expenseCats.isNotEmpty) {
-                      catId = expenseCats.first.id;
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: kwCtrl,
-                            decoration: InputDecoration(
-                              hintText: s.t('คำค้น (เช่น Grab)', 'Keyword'),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: catId,
-                            isDense: true,
-                            items: expenseCats
-                                .map(
-                                  (c) => DropdownMenuItem(
-                                    value: c.id,
-                                    child: Text(
-                                      c.displayName(p.isThai),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setRowState(() => catId = v);
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle_rounded),
-                          onPressed: () async {
-                            if (kwCtrl.text.trim().isEmpty) return;
-                            await p.saveMerchantRule(
-                              MerchantRuleModel(
-                                id: const Uuid().v4(),
-                                keyword: kwCtrl.text.trim(),
-                                categoryId: catId,
-                              ),
-                            );
-                            kwCtrl.clear();
-                          },
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scrollCtrl,
-                    itemCount: p.merchantRules.length,
-                    itemBuilder: (_, i) {
-                      final r = p.merchantRules[i];
-                      final cat = p.categoryMap[r.categoryId];
-                      return ListTile(
-                        dense: true,
-                        title: Text(
-                          r.keyword,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(cat?.displayName(p.isThai) ?? r.categoryId),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded,
-                              size: 18),
-                          onPressed: () => p.deleteMerchantRule(r.id),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showPinSetupDialog(BuildContext context) {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
@@ -317,7 +114,7 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(s.t('ตั้งรหัสผ่าน PIN 4 หลัก', 'Set 4-Digit App PIN')),
+        title: Text(s.t('ตั้งรหัส PIN', 'Set PIN')),
         content: TextField(
           controller: pinCtrl,
           keyboardType: TextInputType.number,
@@ -336,14 +133,7 @@ class SettingsScreen extends StatelessWidget {
               if (pin.length != 4) return;
               await provider.securityService.setPin(pin);
               await provider.refreshSecurityState();
-              if (ctx.mounted) {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(s.t('เปิดใช้งานล็อกแอปแล้ว', 'App lock enabled')),
-                  ),
-                );
-              }
+              if (ctx.mounted) Navigator.pop(ctx);
             },
             child: Text(s.save),
           ),
@@ -357,35 +147,19 @@ class SettingsScreen extends StatelessWidget {
     final provider = context.watch<AppProvider>();
     final s = provider.strings;
 
-    final transferProfileSubtitle = [
-      if (provider.ownAccountLast4List.isNotEmpty)
-        'เลขท้าย: ${provider.ownAccountLast4List.join(", ")}',
-      if (provider.ownerNameKeywords.isNotEmpty)
-        'ชื่อ: ${provider.ownerNameKeywords.join(", ")}',
-    ].join(' • ');
-
     return Scaffold(
       appBar: AppBar(title: Text(s.navSettings)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
         children: [
-          // Section 1: Auto Slip Scanner
-          _SectionHeader(
-            title: s.t('ระบบอ่านสลิปอัตโนมัติ (Offline 100%)',
-                'Offline Auto Slip Scanner'),
-          ),
+          // Section 1: Slips
+          _SectionHeader(title: s.t('สลิป', 'Slips')),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.qr_code_scanner_rounded),
+                  leading: const Icon(Icons.qr_code_scanner_rounded, size: 21),
                   title: Text(s.autoSlipInbox),
-                  subtitle: Text(
-                    s.t(
-                      'รอตรวจสอบ ${provider.pendingSlips.length} รายการ',
-                      '${provider.pendingSlips.length} pending slip(s)',
-                    ),
-                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.push(
@@ -398,33 +172,23 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
-                  secondary: const Icon(Icons.auto_mode_rounded),
-                  title: Text(s.t('สแกนสลิปอัตโนมัติเมื่อเปิดแอป',
-                      'Auto-scan slips on app open')),
-                  subtitle: Text(
-                    s.t('ตรวจจับรูปสลิปใหม่จากโฟลเดอร์ธนาคารอัตโนมัติ',
-                        'Detect new bank slips from gallery folders'),
-                  ),
+                  secondary: const Icon(Icons.auto_mode_rounded, size: 21),
+                  title: Text(s.t('สแกนเมื่อเปิดแอป', 'Scan on open')),
                   value: provider.autoScanOnOpen,
                   onChanged: (v) => provider.setAutoScanSettings(onOpen: v),
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
-                  secondary: const Icon(Icons.flash_on_rounded),
-                  title: Text(s.t('จดสลิปลงบัญชีอัตโนมัติทันที (โหมด MeowJot)',
-                      'Auto-log slips directly (MeowJot Mode)')),
-                  subtitle: Text(
-                    s.t('อ่านชื่อไทย แยกโอนตัวเอง และจัดหมวดหมู่ลงรายการหลักทันทีโดยไม่ต้องกดยืนยันทีละใบ',
-                        'Reads Thai names, detects self-transfers, and auto-categorizes into ledger'),
-                  ),
+                  secondary: const Icon(Icons.flash_on_rounded, size: 21),
+                  title: Text(s.t('จดลงบัญชีทันที', 'Auto-log slips')),
                   value: provider.autoApproveHighConfidence,
                   onChanged: (v) =>
                       provider.setAutoScanSettings(autoApprove: v),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.history_rounded),
-                  title: Text(s.t('ช่วงเวลาย้อนหลังในการสแกน', 'Scan Lookback')),
+                  leading: const Icon(Icons.history_rounded, size: 21),
+                  title: Text(s.t('สแกนย้อนหลัง', 'Lookback')),
                   trailing: DropdownButton<int>(
                     value: [7, 14, 30, 90, 365, 0]
                             .contains(provider.scanLookbackDays)
@@ -432,15 +196,12 @@ class SettingsScreen extends StatelessWidget {
                         : 90,
                     underline: const SizedBox.shrink(),
                     items: [
-                      const DropdownMenuItem(value: 7, child: Text('7 วัน / days')),
-                      const DropdownMenuItem(value: 14, child: Text('14 วัน / days')),
-                      const DropdownMenuItem(value: 30, child: Text('30 วัน / days')),
-                      const DropdownMenuItem(value: 90, child: Text('90 วัน / days')),
-                      const DropdownMenuItem(value: 365, child: Text('1 ปี / year')),
-                      DropdownMenuItem(
-                        value: 0,
-                        child: Text(s.t('ทั้งหมด', 'All time')),
-                      ),
+                      DropdownMenuItem(value: 7, child: Text(s.t('7 วัน', '7d'))),
+                      DropdownMenuItem(value: 14, child: Text(s.t('14 วัน', '14d'))),
+                      DropdownMenuItem(value: 30, child: Text(s.t('30 วัน', '30d'))),
+                      DropdownMenuItem(value: 90, child: Text(s.t('90 วัน', '90d'))),
+                      DropdownMenuItem(value: 365, child: Text(s.t('1 ปี', '1y'))),
+                      DropdownMenuItem(value: 0, child: Text(s.all)),
                     ],
                     onChanged: (v) {
                       if (v != null) {
@@ -451,43 +212,14 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.swap_horiz_rounded),
-                  title: Text(s.t('จำแนกโอนเงินตัวเอง vs ใช้เงินจริง',
-                      'Transfer vs Real Spend Setup')),
-                  subtitle: Text(
-                    transferProfileSubtitle.isEmpty
-                        ? s.t('ตรวจจับชื่อผู้โอน=ผู้รับอัตโนมัติ (แตะเพื่อเพิ่มเลขบัญชี 4 หลักท้ายเสริม)',
-                            'Auto sender==receiver match active (tap to add optional last-4 digits)')
-                        : transferProfileSubtitle,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showTransferProfileDialog(context),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.auto_fix_high_rounded),
-                  title: Text(s.t('กฎจัดหมวดหมู่ร้านค้าอัตโนมัติ',
-                      'Smart Merchant Category Rules')),
-                  subtitle: Text('${provider.merchantRules.length} rules'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showManageMerchantRules(context),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.refresh_rounded),
-                  title: Text(s.t('รีเซ็ตประวัติการสแกนรูปภาพ',
-                      'Reset Scanned Photos Cache')),
-                  subtitle: Text(
-                    s.t('อนุญาตให้สแกนรูปเก่าในเครื่องซ้ำอีกครั้ง',
-                        'Allow re-scanning previously inspected gallery images'),
-                  ),
+                  leading: const Icon(Icons.refresh_rounded, size: 21),
+                  title: Text(s.t('ล้างแคชการสแกน', 'Reset scan cache')),
                   onTap: () async {
                     await provider.resetScannedHistory();
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(s.t('รีเซ็ตแคชการสแกนแล้ว',
-                            'Scan cache cleared')),
+                        content: Text(s.t('ล้างแคชแล้ว', 'Cache cleared')),
                       ),
                     );
                   },
@@ -496,29 +228,16 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // Section 2: Categories, Payday Cycle, Theme & Language
-          _SectionHeader(
-            title: s.t('รอบเดือน หมวดหมู่ ธีม และภาษา',
-                'Payday Cycle, Categories, Theme & Language'),
-          ),
+          // Section 2: General
+          _SectionHeader(title: s.t('ทั่วไป', 'General')),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.event_repeat_rounded),
-                  title: Text(s.t('วันตัดรอบเดือน (ตามวันเงินเดือนออก)',
-                      'Month Start Date (Payday Cycle)')),
-                  subtitle: Text(
-                    provider.cycleStartDay == 1
-                        ? s.t('ทุกวันที่ 1 ของเดือน (รอบปกติ)',
-                            '1st of every month (standard)')
-                        : s.t(
-                            'เริ่มนับรอบใหม่ทุกวันที่ ${provider.cycleStartDay} ของเดือน',
-                            'Monthly cycle starts on day ${provider.cycleStartDay}',
-                          ),
-                  ),
+                  leading: const Icon(Icons.event_repeat_rounded, size: 21),
+                  title: Text(s.t('วันตัดรอบเดือน', 'Cycle Start Day')),
                   trailing: DropdownButton<int>(
                     value: provider.cycleStartDay,
                     underline: const SizedBox.shrink(),
@@ -526,9 +245,7 @@ class SettingsScreen extends StatelessWidget {
                       28,
                       (i) => DropdownMenuItem(
                         value: i + 1,
-                        child: Text(
-                          s.t('วันที่ ${i + 1}', 'Day ${i + 1}'),
-                        ),
+                        child: Text(s.t('วันที่ ${i + 1}', 'Day ${i + 1}')),
                       ),
                     ),
                     onChanged: (v) {
@@ -538,21 +255,31 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.category_outlined),
-                  title: Text(s.t('จัดการหมวดหมู่ (รายรับ & รายจ่าย)',
-                      'Manage Categories (Income & Expense)')),
-                  subtitle: Text(
-                    s.t('เพิ่ม แก้ไข หรือลบหมวดหมู่ได้เอง (${provider.categories.length} หมวด)',
-                        'Add, edit, or delete categories (${provider.categories.length})'),
+                  leading: const Icon(Icons.category_outlined, size: 21),
+                  title: Text(s.t('หมวดหมู่', 'Categories')),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${provider.categories.length}',
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.lightTextSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _showManageCategories(context),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.language_rounded),
-                  title: Text(s.t('ภาษา / Language', 'Language / ภาษา')),
+                  leading: const Icon(Icons.language_rounded, size: 21),
+                  title: Text(s.t('ภาษา', 'Language')),
                   trailing: SegmentedButton<bool>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: true, label: Text('ไทย')),
                       ButtonSegment(value: false, label: Text('EN')),
@@ -563,19 +290,19 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.dark_mode_outlined),
-                  title: Text(s.t('ธีมการแสดงผล', 'Theme Mode')),
+                  leading: const Icon(Icons.dark_mode_outlined, size: 21),
+                  title: Text(s.t('ธีม', 'Theme')),
                   trailing: DropdownButton<ThemeMode>(
                     value: provider.themeMode,
                     underline: const SizedBox.shrink(),
                     items: [
                       DropdownMenuItem(
                         value: ThemeMode.light,
-                        child: Text(s.t('สว่าง Minimal', 'Light Minimal')),
+                        child: Text(s.t('สว่าง', 'Light')),
                       ),
                       DropdownMenuItem(
                         value: ThemeMode.dark,
-                        child: Text(s.t('มืด Minimal', 'Dark Minimal')),
+                        child: Text(s.t('มืด', 'Dark')),
                       ),
                       DropdownMenuItem(
                         value: ThemeMode.system,
@@ -591,18 +318,16 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
           // Section 3: Security
-          _SectionHeader(
-            title: s.t('ความปลอดภัยและความเป็นส่วนตัว', 'Security & Privacy'),
-          ),
+          _SectionHeader(title: s.t('ความปลอดภัย', 'Security')),
           Card(
             child: Column(
               children: [
                 SwitchListTile(
-                  secondary: const Icon(Icons.lock_outline_rounded),
-                  title: Text(s.t('ล็อกแอปด้วยรหัส PIN', 'PIN App Lock')),
+                  secondary: const Icon(Icons.lock_outline_rounded, size: 21),
+                  title: Text(s.t('ล็อกด้วย PIN', 'PIN Lock')),
                   value: provider.lockEnabled,
                   onChanged: (enable) async {
                     if (enable) {
@@ -616,9 +341,8 @@ class SettingsScreen extends StatelessWidget {
                 if (provider.lockEnabled) ...[
                   const Divider(height: 1),
                   SwitchListTile(
-                    secondary: const Icon(Icons.fingerprint_rounded),
-                    title: Text(s.t('ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า',
-                        'Biometric Unlock')),
+                    secondary: const Icon(Icons.fingerprint_rounded, size: 21),
+                    title: Text(s.t('สแกนนิ้ว / ใบหน้า', 'Biometric')),
                     value: provider.biometricEnabled,
                     onChanged: (v) async {
                       await provider.securityService.setBiometricEnabled(v);
@@ -630,24 +354,16 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // Section 4: Data, Export & Backup
-          _SectionHeader(
-            title: s.t('ส่งออกและสำรองข้อมูล (Offline)', 'Export & Local Backup'),
-          ),
+          // Section 4: Data
+          _SectionHeader(title: s.t('ข้อมูล', 'Data')),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.table_chart_outlined,
-                      color: AppColors.income),
-                  title: Text(s.t('ส่งออกไฟล์ CSV (รองรับ Excel ภาษาไทย)',
-                      'Export CSV (Excel Thai Ready)')),
-                  subtitle: Text(
-                    s.t('ส่งออกรายการทั้งหมด ${provider.transactions.length} รายการ',
-                        'Export all ${provider.transactions.length} transactions'),
-                  ),
+                  leading: const Icon(Icons.table_chart_outlined, size: 21),
+                  title: Text(s.t('ส่งออก CSV', 'Export CSV')),
                   onTap: () async {
                     try {
                       await provider.backupService.exportTransactionsCsv(
@@ -658,34 +374,30 @@ class SettingsScreen extends StatelessWidget {
                     } catch (e) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Export error: $e')),
+                        SnackBar(content: Text('Error: $e')),
                       );
                     }
                   },
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.backup_outlined,
-                      color: AppColors.indigo),
-                  title: Text(
-                      s.t('สำรองข้อมูลทั้งหมด (JSON)', 'Export Full JSON Backup')),
+                  leading: const Icon(Icons.backup_outlined, size: 21),
+                  title: Text(s.t('สำรองข้อมูล JSON', 'Backup JSON')),
                   onTap: () async {
                     try {
                       await provider.backupService.exportJsonBackup();
                     } catch (e) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Backup error: $e')),
+                        SnackBar(content: Text('Error: $e')),
                       );
                     }
                   },
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.restore_rounded,
-                      color: AppColors.gold),
-                  title: Text(s.t('กู้คืนข้อมูลจากไฟล์ Backup JSON',
-                      'Restore from JSON Backup')),
+                  leading: const Icon(Icons.restore_rounded, size: 21),
+                  title: Text(s.t('กู้คืนข้อมูล', 'Restore JSON')),
                   onTap: () async {
                     try {
                       final restored =
@@ -695,42 +407,28 @@ class SettingsScreen extends StatelessWidget {
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(s.t('กู้คืนข้อมูลสำเร็จแล้ว!',
-                                'Backup restored successfully!')),
+                            content: Text(s.t('กู้คืนแล้ว', 'Restored')),
                           ),
                         );
                       }
                     } catch (e) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            s.t('ไฟล์ Backup ไม่ถูกต้อง: $e',
-                                'Invalid backup file: $e'),
-                          ),
-                        ),
+                        SnackBar(content: Text('Error: $e')),
                       );
                     }
                   },
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.science_outlined),
-                  title: Text(s.t('โหลดข้อมูลตัวอย่าง (Demo Data)',
-                      'Load Sample Demo Data')),
-                  subtitle: Text(
-                    s.t('เพิ่มรายการ งบประมาณ เป้าหมาย และสลิปตัวอย่าง',
-                        'Adds sample transactions, budgets, goals & slips'),
-                  ),
+                  leading: const Icon(Icons.science_outlined, size: 21),
+                  title: Text(s.t('โหลดข้อมูลตัวอย่าง', 'Load Demo')),
                   onTap: () async {
                     await provider.loadDemoData();
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(
-                          s.t('โหลดข้อมูลตัวอย่างเรียบร้อยแล้ว',
-                              'Demo data loaded'),
-                        ),
+                        content: Text(s.t('โหลดแล้ว', 'Loaded')),
                       ),
                     );
                   },

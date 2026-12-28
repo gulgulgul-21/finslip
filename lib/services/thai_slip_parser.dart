@@ -159,10 +159,11 @@ class ThaiSlipParser {
     List<AccountModel> accounts = const [],
     List<String> ownerNameKeywords = const [],
     List<String> ownAccountLast4 = const [],
+    bool amountOnly = false,
   }) {
     final normalizedLatin = _normalizeOcrText(ocrText);
     final normalizedThai =
-        (thaiOcrText != null && thaiOcrText.trim().isNotEmpty)
+        (!amountOnly && thaiOcrText != null && thaiOcrText.trim().isNotEmpty)
             ? _normalizeOcrText(thaiOcrText)
             : '';
 
@@ -216,31 +217,19 @@ class ThaiSlipParser {
     }
     bankInfo ??= _inferBankFromRefId(refId);
 
-    // 4. Extract Transaction Amount (prefer Thai OCR if labeled, fallback to Latin OCR)
+    // 4. Extract Transaction Amount
     final amount = _extractAmount(normalizedLatin) ??
         _extractAmount(normalizedThai) ??
         miniQr?.qrAmount ??
         0.0;
 
-    // 5. Extract Date & Time (check Thai OCR for Thai Buddhist months too!)
+    // 5. Extract Date & Time
     final txDate = _extractDateTime(primaryText) ??
         _extractDateTime(normalizedLatin) ??
         fallbackDate ??
         DateTime.now();
 
-    // 6. Extract Memo / Note (บันทึกช่วยจำ / Memo)
-    final memo = _extractMemo(primaryText) ?? _extractMemo(normalizedLatin);
-
-    // 7. Extract Sender & Recipient/Merchant (using Thai OCR first, filtering Latin gibberish!)
-    final parties = _extractSenderAndReceiver(
-      primaryText: primaryText,
-      latinText: normalizedLatin,
-      rules: merchantRules,
-    );
-    final senderName = parties.sender;
-    final merchant = parties.receiver;
-
-    // 8. Structural Thai Bank Slip Fingerprints
+    // 6. Structural Thai Bank Slip Fingerprints
     final maskedLast4List = _extractMaskedAccountLast4(
       normalizedLatin.isNotEmpty ? normalizedLatin : primaryText,
     );
@@ -280,11 +269,47 @@ class ThaiSlipParser {
         hasThaiSlipStructure ||
         (amount > 0 && confidence >= 0.42);
 
-    // 9. Default source wallet from detected bank code
+    // 7. Default source account
     final sourceAccountId = _matchAccount(
       bankCode: bankInfo?.code ?? miniQr?.bankCode,
       accounts: accounts,
     );
+
+    // Amount-only mode: read only amount + date + bank + ref; let user classify/describe cleanly!
+    if (amountOnly) {
+      return ParsedSlipData(
+        isLikelySlip: isLikelySlip,
+        amount: amount,
+        transactionDate: txDate,
+        bankCode: bankInfo?.code ?? miniQr?.bankCode,
+        bankName: bankInfo?.shortName ??
+            (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
+        slipRefId: refId,
+        senderName: null,
+        merchantOrRecipient: null,
+        memo: null,
+        suggestedType: TransactionType.expense,
+        suggestedCategoryId: 'cat_other_exp',
+        suggestedAccountId: sourceAccountId,
+        suggestedToAccountId: null,
+        classificationReason: '',
+        rawOcrText: '',
+        rawQrPayload: miniQr?.rawPayload,
+        confidence: confidence,
+      );
+    }
+
+    // 8. Extract Memo / Note (บันทึกช่วยจำ / Memo)
+    final memo = _extractMemo(primaryText) ?? _extractMemo(normalizedLatin);
+
+    // 9. Extract Sender & Recipient/Merchant
+    final parties = _extractSenderAndReceiver(
+      primaryText: primaryText,
+      latinText: normalizedLatin,
+      rules: merchantRules,
+    );
+    final senderName = parties.sender;
+    final merchant = parties.receiver;
 
     // 10. Classify: Own-Account Transfer vs Real Spending (Expense) vs Income
     final classification = _classifyTransaction(
@@ -301,7 +326,7 @@ class ThaiSlipParser {
       ownAccountLast4: ownAccountLast4,
     );
 
-    // 11. Smart Auto-Categorization (prioritizes memo + merchant + custom rules)
+    // 11. Smart Auto-Categorization
     final suggestedCategoryId = _suggestCategory(
       searchText: '${memo ?? ''} ${merchant ?? ''} $combinedOcr',
       type: classification.type,
@@ -313,7 +338,7 @@ class ThaiSlipParser {
       amount: amount,
       transactionDate: txDate,
       bankCode: bankInfo?.code ?? miniQr?.bankCode,
-      bankName: bankInfo?.nameTh ??
+      bankName: bankInfo?.shortName ??
           (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
       slipRefId: refId,
       senderName: senderName,

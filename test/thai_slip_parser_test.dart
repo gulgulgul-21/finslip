@@ -334,5 +334,36 @@ Fee 0.00 THB
       expect(parsed.suggestedToAccountId, isNull);
       expect(parsed.classificationReason, contains('ใช้เงินจริง'));
     });
+
+    test('amountOnly mode extracts amount, date, bank & ref while keeping details empty', () {
+      const ocr = '''
+K PLUS
+28 Dec 2026 11:57
+xxx-x-x1234-x
+xxx-x-x5678-x
+Amount 450.00 THB
+Fee 0.00 THB
+To: Starbucks Siam Paragon
+Ref: 016359193706BOR03725
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: ocr,
+        merchantRules: defaultRules,
+        accounts: accountsWithLast4,
+        amountOnly: true,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.amount, closeTo(450.00, 0.001));
+      expect(parsed.bankCode, '004');
+      expect(parsed.bankName, 'KBANK');
+      expect(parsed.slipRefId, '016359193706BOR03725');
+      expect(parsed.merchantOrRecipient, isNull);
+      expect(parsed.senderName, isNull);
+      expect(parsed.memo, isNull);
+      expect(parsed.suggestedType, TransactionType.expense);
+      expect(parsed.suggestedCategoryId, 'cat_other_exp');
+      expect(parsed.rawOcrText, isEmpty);
+    });
   });
 }

@@ -111,10 +111,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               controller: _searchCtrl,
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
-                hintText: s.t(
-                  'ค้นหาร้านค้า #แท็ก บันทึก ธนาคาร หรือยอดเงิน...',
-                  'Search merchant, #tag, note, bank, amount...',
-                ),
+                hintText: s.t('ค้นหา...', 'Search...'),
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(

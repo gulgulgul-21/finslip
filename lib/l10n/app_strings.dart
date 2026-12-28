@@ -79,9 +79,9 @@ class AppStrings {
   String get appName => 'Money Track';
   String get income => t('รายรับ', 'Income');
   String get expense => t('รายจ่าย', 'Expense');
-  String get transfer => t('โอนระหว่างบัญชี', 'Transfer');
-  String get totalBalance => t('ยอดเงินคงเหลือรวม', 'Total Net Worth');
-  String get netCashflow => t('คงเหลือสุทธิเดือนนี้', 'Monthly Net');
+  String get transfer => t('โอนตัวเอง', 'Transfer');
+  String get totalBalance => t('ยอดคงเหลือ', 'Balance');
+  String get netCashflow => t('สุทธิ', 'Net');
   String get save => t('บันทึก', 'Save');
   String get cancel => t('ยกเลิก', 'Cancel');
   String get delete => t('ลบ', 'Delete');
@@ -89,15 +89,12 @@ class AppStrings {
   String get undo => t('เลิกทำ', 'Undo');
   String get add => t('เพิ่ม', 'Add');
   String get all => t('ทั้งหมด', 'All');
-  String get wallets => t('กระเป๋าเงิน & บัญชี', 'Wallets & Accounts');
-  String get recentTransactions => t('รายการล่าสุด', 'Recent Activity');
+  String get wallets => t('บัญชี', 'Accounts');
+  String get recentTransactions => t('รายการล่าสุด', 'Recent');
   String get seeAll => t('ดูทั้งหมด', 'See all');
-  String get noTransactionsYet =>
-      t('ยังไม่มีรายการในเดือนนี้', 'No transactions yet');
+  String get noTransactionsYet => t('ยังไม่มีรายการ', 'No entries');
   String get scanSlip => t('สแกนสลิป', 'Scan Slip');
-  String get autoSlipInbox => t('กล่องสลิปอัตโนมัติ', 'Auto Slip Inbox');
-  String get scanDeviceSlips =>
-      t('สแกนหาสลิปใหม่ในเครื่อง', 'Scan Device for Slips');
-  String get scanningSlips =>
-      t('กำลังสแกนสลิปบนเครื่องแบบ Offline...', 'Scanning slips offline...');
+  String get autoSlipInbox => t('ซิงค์สลิป', 'Slip Sync');
+  String get scanDeviceSlips => t('สแกนสลิป', 'Scan Slips');
+  String get scanningSlips => t('กำลังสแกน...', 'Scanning...');
 }

@@ -269,23 +269,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             children: [
               Expanded(
                 child: _KpiCard(
-                  label: s.t('อัตราการออม', 'Savings Rate'),
+                  label: s.t('อัตราออม', 'Savings'),
                   value: '${savingsRate.toStringAsFixed(1)}%',
                   accent: savingsRate >= 20
                       ? AppColors.income
                       : (savingsRate >= 0
                           ? AppColors.warning
                           : AppColors.expense),
-                  subtitle: s.t(
-                    income > 0 ? 'เทียบกับรายรับช่วงนี้' : 'ยังไม่มีรายรับ',
-                    income > 0 ? 'Of period income' : 'No income yet',
-                  ),
+                  subtitle: income > 0
+                      ? AppStrings.formatBaht(
+                          income - expense,
+                          hide: provider.hideBalances,
+                          showSign: true,
+                          compact: true,
+                        )
+                      : '—',
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _KpiCard(
-                  label: s.t('เฉลี่ยจ่าย/วัน', 'Daily Avg Spend'),
+                  label: s.t('เฉลี่ย/วัน', 'Daily Avg'),
                   value: AppStrings.formatBaht(
                     dailyAverage,
                     hide: provider.hideBalances,
@@ -293,8 +297,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ),
                   accent: AppColors.indigo,
                   subtitle: expenseChangePct != null
-                      ? '${expenseChangePct >= 0 ? '+' : ''}${expenseChangePct.toStringAsFixed(0)}% ${s.t('จากรอบก่อน', 'vs prev')}'
-                      : range.label,
+                      ? '${expenseChangePct >= 0 ? '+' : ''}${expenseChangePct.toStringAsFixed(0)}%'
+                      : '—',
                 ),
               ),
             ],

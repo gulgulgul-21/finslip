@@ -186,56 +186,31 @@ class HomeScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // MeowJot-style Zero-Friction Auto-Sync Status Pill
+          // Sleek Minimal Single-Line Slip Sync Bar
           Builder(
             builder: (_) {
               final sum = provider.lastScanSummary;
               final autoLogged = sum?.autoLoggedCount ?? 0;
               final pendingCount = provider.pendingSlips.length;
 
-              String title;
-              String subtitle;
-              IconData icon = Icons.auto_awesome_rounded;
+              String label;
+              IconData icon = Icons.qr_code_scanner_rounded;
               Color iconColor = theme.colorScheme.onSurface;
 
               if (provider.isScanningSlips) {
-                title = s.t(
-                  'กำลังอ่านสลิปและจดให้อัตโนมัติ...',
-                  'Auto-syncing bank slips...',
-                );
-                subtitle = provider.scanProgressTotal > 0
-                    ? '${provider.scanProgressChecked}/${provider.scanProgressTotal} • Offline Thai OCR + MiniQR'
-                    : s.t('กำลังตรวจโฟลเดอร์ธนาคาร', 'Checking bank folders');
+                label = provider.scanProgressTotal > 0
+                    ? '${s.t('กำลังซิงค์สลิป', 'Syncing')} (${provider.scanProgressChecked}/${provider.scanProgressTotal})'
+                    : s.t('กำลังซิงค์สลิป...', 'Syncing slips...');
               } else if (pendingCount > 0) {
-                title = s.t(
-                  'มีสลิป $pendingCount รายการรอตรวจเพิ่มเติม',
-                  '$pendingCount Slip(s) Need Review',
-                );
-                subtitle = s.t(
-                  'แตะเพื่อตรวจสอบหรือยืนยันทั้งหมด',
-                  'Tap to review or approve all',
-                );
-                icon = Icons.qr_code_scanner_rounded;
+                label = s.t('สลิปรอตรวจ $pendingCount รายการ',
+                    '$pendingCount slip(s) pending');
               } else if (autoLogged > 0) {
-                title = s.t(
-                  'จดสลิปอัตโนมัติแล้ว +$autoLogged รายการ',
-                  'Auto-logged +$autoLogged new slip(s)',
-                );
-                subtitle = s.t(
-                  'อ่านชื่อไทย • แยกโอนตัวเอง • จัดหมวดหมู่ให้เรียบร้อย',
-                  'Thai OCR • Auto transfer & category detection',
-                );
+                label = s.t('เพิ่มสลิปใหม่ +$autoLogged รายการ',
+                    '+$autoLogged new slip(s)');
                 icon = Icons.check_circle_rounded;
                 iconColor = AppColors.income;
               } else {
-                title = s.t(
-                  'ระบบจดสลิปอัตโนมัติพร้อมทำงาน',
-                  'Auto Slip Sync Active',
-                );
-                subtitle = s.t(
-                  'Offline Thai OCR + MiniQR • ลากลงหรือแตะเพื่อซิงค์ใหม่',
-                  'Offline Thai OCR + MiniQR • Pull or tap to sync',
-                );
+                label = s.t('ซิงค์สลิป', 'Slip Sync');
               }
 
               return InkWell(
@@ -245,67 +220,50 @@ class HomeScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const SlipInboxScreen()),
                   );
                 },
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color:
                         isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: pendingCount > 0
                           ? theme.colorScheme.primary
                           : borderColor,
-                      width: pendingCount > 0 ? 1.4 : 1,
+                      width: pendingCount > 0 ? 1.3 : 1,
                     ),
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: subtleSurface,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: provider.isScanningSlips
-                            ? const Padding(
-                                padding: EdgeInsets.all(11),
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : Icon(icon, color: iconColor, size: 21),
-                      ),
-                      const SizedBox(width: 12),
+                      if (provider.isScanningSlips)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Icon(icon, color: iconColor, size: 19),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              style:
-                                  TextStyle(fontSize: 12, color: secondaryText),
-                            ),
-                          ],
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                          ),
                         ),
                       ),
                       IconButton(
-                        tooltip: s.t('ซิงค์สลิปเดี๋ยวนี้', 'Sync Now'),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: s.t('ซิงค์ใหม่', 'Sync'),
                         onPressed: provider.isScanningSlips
                             ? null
                             : () => provider.scanDeviceForSlips(),
                         icon: Icon(
                           Icons.sync_rounded,
-                          size: 20,
+                          size: 19,
                           color: secondaryText,
                         ),
                       ),
@@ -346,7 +304,7 @@ class HomeScreen extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                s.t('งบประมาณเดือนนี้', 'Monthly Budget'),
+                                s.t('งบประมาณ', 'Budget'),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 14,
@@ -376,12 +334,16 @@ class HomeScreen extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                '${s.t('ใช้ไปแล้ว', 'Spent')}: ${AppStrings.formatBaht(spent, hide: provider.hideBalances, compact: true)}',
+                                AppStrings.formatBaht(spent,
+                                    hide: provider.hideBalances, compact: true),
                                 style: TextStyle(
                                     fontSize: 12, color: secondaryText),
                               ),
                               Text(
-                                '${s.t('วงเงิน', 'Limit')}: ${AppStrings.formatBaht(overallBudget.monthlyLimit, hide: provider.hideBalances, compact: true)}',
+                                AppStrings.formatBaht(
+                                    overallBudget.monthlyLimit,
+                                    hide: provider.hideBalances,
+                                    compact: true),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -399,7 +361,7 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
 
           // Recent Transactions
           Row(
@@ -421,34 +383,24 @@ class HomeScreen extends StatelessWidget {
           if (recentTx.isEmpty)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                 child: Column(
                   children: [
                     Icon(
                       Icons.receipt_long_outlined,
-                      size: 38,
+                      size: 34,
                       color: secondaryText,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       s.noTransactionsYet,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      s.t(
-                        'กดปุ่ม + ด้านล่างเพื่อจดบันทึก หรือโหลดข้อมูลตัวอย่างเพื่อดูภาพรวม',
-                        'Tap + below to add an entry, or load Demo Data to preview.',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12.5, color: secondaryText),
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
+                    const SizedBox(height: 12),
+                    OutlinedButton(
                       onPressed: () => provider.loadDemoData(),
-                      icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                      label: Text(
-                        s.t('โหลดข้อมูลตัวอย่าง', 'Load Demo Data'),
+                      child: Text(
+                        s.t('โหลดตัวอย่าง', 'Load Demo'),
                       ),
                     ),
                   ],

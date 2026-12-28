@@ -19,7 +19,3 @@
 -dontwarn com.google.mlkit.vision.text.devanagari.**
 -dontwarn com.google.mlkit.vision.text.japanese.**
 -dontwarn com.google.mlkit.vision.text.korean.**
-
-# Keep Tesseract4Android & Leptonica JNI classes for 100% offline Thai OCR
--keep class com.googlecode.tesseract.** { *; }
--keep class com.googlecode.leptonica.** { *; }

@@ -35,7 +35,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Money Track'), findsOneWidget);
-    expect(find.text('ยอดเงินคงเหลือรวม'), findsOneWidget);
+    expect(find.text('ยอดคงเหลือ'), findsOneWidget);
 
     // Switch to Analytics tab
     await tester.tap(find.text('วิเคราะห์'));
@@ -45,7 +45,7 @@ void main() {
     // Switch to Settings tab
     await tester.tap(find.text('ตั้งค่า'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('ระบบอ่านสลิปอัตโนมัติ (Offline 100%)'), findsOneWidget);
+    expect(find.text('วันตัดรอบเดือน'), findsOneWidget);
 
     await tester.runAsync(() async {
       await db.close();

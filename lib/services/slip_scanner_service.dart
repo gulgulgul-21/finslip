@@ -13,7 +13,6 @@ import '../data/seed_data.dart';
 import '../models/account_model.dart';
 import '../models/merchant_rule_model.dart';
 import '../models/pending_slip_model.dart';
-import 'thai_ocr_service.dart';
 import 'thai_slip_parser.dart';
 
 class DeviceAlbumInfo {
@@ -310,10 +309,6 @@ class SlipScannerService {
             final isDup = parsed.slipRefId != null &&
                 await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
 
-            final cleanReason = parsed.memo != null && parsed.memo!.isNotEmpty
-                ? '${parsed.memo!} • ${parsed.classificationReason}'
-                : parsed.classificationReason;
-
             final slip = PendingSlipModel(
               id: _uuid.v4(),
               mediaAssetId: item.asset.id,
@@ -323,13 +318,13 @@ class SlipScannerService {
               suggestedCategoryId: parsed.suggestedCategoryId,
               suggestedAccountId: parsed.suggestedAccountId,
               suggestedToAccountId: parsed.suggestedToAccountId,
-              classificationReason: cleanReason,
+              classificationReason: null,
               transactionDate: parsed.transactionDate,
               bankCode: parsed.bankCode,
               bankName: parsed.bankName,
               slipRefId: parsed.slipRefId,
-              merchantOrRecipient: parsed.merchantOrRecipient ?? parsed.memo,
-              rawOcrText: parsed.rawOcrText,
+              merchantOrRecipient: null,
+              rawOcrText: '',
               rawQrPayload: parsed.rawQrPayload,
               confidence: parsed.confidence,
               isPossibleDuplicate: isDup,
@@ -402,7 +397,6 @@ class SlipScannerService {
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
         ownAccountLast4: ownAccountLast4,
-        forceThaiOcr: forceAccept,
       );
 
       final parsed = analysis.parsed;
@@ -413,10 +407,6 @@ class SlipScannerService {
       final isDup = parsed.slipRefId != null &&
           await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
 
-      final cleanReason = parsed.memo != null && parsed.memo!.isNotEmpty
-          ? '${parsed.memo!} • ${parsed.classificationReason}'
-          : parsed.classificationReason;
-
       return PendingSlipModel(
         id: _uuid.v4(),
         imagePath: persistedPath,
@@ -425,13 +415,13 @@ class SlipScannerService {
         suggestedCategoryId: parsed.suggestedCategoryId,
         suggestedAccountId: parsed.suggestedAccountId,
         suggestedToAccountId: parsed.suggestedToAccountId,
-        classificationReason: cleanReason,
+        classificationReason: null,
         transactionDate: parsed.transactionDate,
         bankCode: parsed.bankCode,
         bankName: parsed.bankName,
         slipRefId: parsed.slipRefId,
-        merchantOrRecipient: parsed.merchantOrRecipient ?? parsed.memo,
-        rawOcrText: parsed.rawOcrText,
+        merchantOrRecipient: null,
+        rawOcrText: '',
         rawQrPayload: parsed.rawQrPayload,
         confidence: parsed.confidence,
         isPossibleDuplicate: isDup,
@@ -473,7 +463,6 @@ class SlipScannerService {
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
     List<String> ownAccountLast4 = const [],
-    bool forceThaiOcr = false,
   }) async {
     try {
       final inputImage = InputImage.fromFilePath(file.path);
@@ -502,7 +491,7 @@ class SlipScannerService {
         qrPayloads.addAll(croppedQrs);
       }
 
-      var parsed = ThaiSlipParser.parse(
+      final parsed = ThaiSlipParser.parse(
         ocrText: recognizedText.text,
         qrPayloads: qrPayloads.toList(),
         albumName: albumName,
@@ -513,37 +502,14 @@ class SlipScannerService {
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
         ownAccountLast4: ownAccountLast4,
+        amountOnly: true,
       );
-
-      // Stage 2: Offline Thai OCR (Tesseract 5.5 tha+eng) ONLY on detected bank slips!
-      // Reads real Thai sender/receiver/merchant names & Thai memos without slowing down
-      // scanning of non-slip personal photos.
-      bool thaiOcrUsed = false;
-      if (parsed.isLikelySlip || forceThaiOcr) {
-        final thaiText = await ThaiOcrService.recognizeText(file.path);
-        if (thaiText != null && thaiText.trim().isNotEmpty) {
-          thaiOcrUsed = true;
-          parsed = ThaiSlipParser.parse(
-            ocrText: recognizedText.text,
-            thaiOcrText: thaiText,
-            qrPayloads: qrPayloads.toList(),
-            albumName: albumName,
-            fallbackDate: fallbackDate,
-            imageWidth: imageWidth,
-            imageHeight: imageHeight,
-            merchantRules: merchantRules,
-            accounts: accounts,
-            ownerNameKeywords: ownerNameKeywords,
-            ownAccountLast4: ownAccountLast4,
-          );
-        }
-      }
 
       return (
         parsed: parsed,
         qrFound: qrPayloads.isNotEmpty,
-        ocrNonEmpty: recognizedText.text.trim().isNotEmpty || thaiOcrUsed,
-        thaiOcrUsed: thaiOcrUsed,
+        ocrNonEmpty: recognizedText.text.trim().isNotEmpty,
+        thaiOcrUsed: false,
         error: null,
       );
     } catch (e) {

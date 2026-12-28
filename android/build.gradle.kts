@@ -1,13 +1,5 @@
 allprojects {
     repositories {
-        exclusiveContent {
-            forRepository {
-                maven { url = uri("https://jitpack.io") }
-            }
-            filter {
-                includeGroup("cz.adaptech.tesseract4android")
-            }
-        }
         google()
         mavenCentral()
     }

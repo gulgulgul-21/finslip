@@ -32,10 +32,10 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   static const List<String> _quickIncomeSourcesTh = [
     'เงินเดือน',
     'โบนัส',
-    'ฟรีแลนซ์ / รับงาน',
-    'ค้าขาย / ธุรกิจ',
-    'ปันผล / ดอกเบี้ย',
-    'เงินคืน / รับโอน',
+    'ฟรีแลนซ์',
+    'ค้าขาย',
+    'ดอกเบี้ย',
+    'เงินคืน',
   ];
 
   static const List<String> _quickIncomeSourcesEn = [
@@ -44,7 +44,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     'Freelance',
     'Business',
     'Investment',
-    'Refund / Gift',
+    'Refund',
   ];
 
   final _amountCtrl = TextEditingController();
@@ -63,8 +63,6 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   String? _bankName;
   bool _isAutoDetected = false;
   bool _isScanningImage = false;
-  bool _learnMerchantRule = true;
-  bool _applyRuleToPast = false;
 
   @override
   void initState() {
@@ -84,7 +82,6 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       _bankCode = ex.bankCode;
       _bankName = ex.bankName;
       _isAutoDetected = ex.isAutoDetected;
-      _learnMerchantRule = ex.isAutoDetected;
     } else {
       _type = widget.initialType;
       _dateTime = DateTime.now();
@@ -135,30 +132,13 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
           if (parsed.amount > 0) {
             _amountCtrl.text = parsed.amount.toStringAsFixed(2);
           }
-          _type = parsed.suggestedType;
-          _categoryId = parsed.suggestedCategoryId;
           _dateTime = parsed.transactionDate;
-          if (parsed.merchantOrRecipient != null &&
-              parsed.merchantOrRecipient!.isNotEmpty) {
-            _sourceOrMerchantCtrl.text = parsed.merchantOrRecipient!;
-          }
-          if (_noteCtrl.text.isEmpty && parsed.bankName != null) {
-            _noteCtrl.text =
-                parsed.classificationReason ?? 'สลิป ${parsed.bankName}';
-          }
         });
-
-        final badge = parsed.suggestedType == TransactionType.transfer
-            ? provider.strings.t('โอนบัญชีตัวเอง', 'Transfer')
-            : (parsed.suggestedType == TransactionType.income
-                ? provider.strings.t('รายรับ', 'Income')
-                : provider.strings.t('ใช้เงินจริง', 'Real Spend'));
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${provider.strings.t('อ่านสลิปสำเร็จ', 'Slip scanned')} ($badge)'
-              '${parsed.classificationReason != null ? ' • ${parsed.classificationReason}' : ''}',
+              provider.strings.t('อ่านยอดเงินแล้ว', 'Amount detected'),
             ),
           ),
         );
@@ -166,7 +146,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Scan error: $e')),
+        SnackBar(content: Text('Error: $e')),
       );
     } finally {
       if (mounted) setState(() => _isScanningImage = false);
@@ -214,7 +194,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.t('กรุณาระบุจำนวนเงินที่ถูกต้อง', 'Please enter a valid amount'),
+            s.t('กรุณาระบุจำนวนเงิน', 'Enter a valid amount'),
           ),
         ),
       );
@@ -249,30 +229,8 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
-    final updatedPast = await provider.saveTransactionWithLearning(
-      tx,
-      learnRule: _learnMerchantRule &&
-          _type != TransactionType.income &&
-          (tx.merchantName?.trim().length ?? 0) >= 2,
-      applyToPast: _applyRuleToPast &&
-          _type != TransactionType.income &&
-          (tx.merchantName?.trim().length ?? 0) >= 2,
-    );
-    if (mounted) {
-      if (updatedPast > 1) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              s.t(
-                'อัปเดตและจำกฎร้านนี้ให้รายการอื่นอีก ${updatedPast - 1} รายการแล้ว',
-                'Learned rule & updated ${updatedPast - 1} past transaction(s)',
-              ),
-            ),
-          ),
-        );
-      }
-      Navigator.pop(context, true);
-    }
+    await provider.saveTransaction(tx);
+    if (mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -304,12 +262,16 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     final quickSources =
         provider.isThai ? _quickIncomeSourcesTh : _quickIncomeSourcesEn;
 
+    final hasSlipImage = _slipImagePath != null &&
+        _slipImagePath!.isNotEmpty &&
+        File(_slipImagePath!).existsSync();
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
           widget.existing == null
-              ? s.t('บันทึกรายการใหม่', 'New Entry')
-              : s.t('แก้ไขรายการ', 'Edit Entry'),
+              ? s.t('จดบันทึก', 'New')
+              : s.t('แก้ไข', 'Edit'),
         ),
         actions: [
           if (widget.existing != null)
@@ -326,168 +288,33 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
         children: [
-          // 1-Tap Offline Slip Scan Quick Banner (Minimal)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: subtleSurface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: _isScanningImage
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          Icons.document_scanner_rounded,
-                          color: theme.colorScheme.onSurface,
-                          size: 20,
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.t('กรอกอัตโนมัติจากสลิป', 'Auto-fill from Bank Slip'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                      Text(
-                        s.t('อ่านยอดเงิน วันที่ และจำแนกโอน/ใช้จ่ายจริง',
-                            'Offline OCR + MiniQR'),
-                        style: TextStyle(fontSize: 11, color: secondaryText),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _isScanningImage
-                      ? null
-                      : () => _scanSlip(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: Text(s.t('เลือกรูป', 'Gallery')),
-                ),
-                IconButton(
-                  tooltip: s.t('ถ่ายรูปสลิป', 'Camera'),
-                  onPressed: _isScanningImage
-                      ? null
-                      : () => _scanSlip(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_outlined, size: 20),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          // Type Segmented Switcher
-          SegmentedButton<TransactionType>(
-            segments: [
-              ButtonSegment(
-                value: TransactionType.expense,
-                label: Text(s.t('รายจ่าย', 'Expense')),
-                icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-              ),
-              ButtonSegment(
-                value: TransactionType.income,
-                label: Text(s.income),
-                icon: const Icon(Icons.arrow_downward_rounded, size: 16),
-              ),
-              ButtonSegment(
-                value: TransactionType.transfer,
-                label: Text(s.t('โอนตัวเอง', 'Transfer')),
-                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-              ),
-            ],
-            selected: {_type},
-            onSelectionChanged: (set) => setState(() => _type = set.first),
-          ),
-
-          const SizedBox(height: 18),
-
-          // Minimal Amount Input Card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.t('จำนวนเงิน (บาท)', 'Amount (THB)'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: secondaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _amountCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    style: AppTheme.numericStyle.copyWith(
-                      fontSize: 36,
-                      color: accentColor,
-                    ),
-                    decoration: InputDecoration(
-                      prefixText: '฿ ',
-                      prefixStyle: AppTheme.numericStyle.copyWith(
-                        fontSize: 30,
-                        color: accentColor.withValues(alpha: 0.7),
-                      ),
-                      hintText: '0.00',
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Attached Slip Preview (if present)
-          if (_slipImagePath != null &&
-              _slipImagePath!.isNotEmpty &&
-              File(_slipImagePath!).existsSync()) ...[
+          // Attached Slip Preview (tap to zoom) OR compact Slip Scan bar
+          if (hasSlipImage) ...[
             Card(
               child: ListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 leading: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: Image.file(
                     File(_slipImagePath!),
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 60,
                     fit: BoxFit.cover,
                   ),
                 ),
                 title: Text(
-                  _bankName ?? s.t('แนบสลิปแล้ว', 'Slip Attached'),
+                  _bankName ?? s.t('สลิปแนบ', 'Slip'),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: _slipRefId != null
-                    ? Text('Ref: $_slipRefId',
-                        style: const TextStyle(fontSize: 12))
-                    : null,
-                trailing: const Icon(Icons.open_in_full_rounded, size: 18),
+                trailing: Text(
+                  s.t('ดูรูป', 'View'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
                 onTap: () {
                   Navigator.push(
                     context,
@@ -502,14 +329,113 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+          ] else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                children: [
+                  if (_isScanningImage)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    const Icon(Icons.document_scanner_outlined, size: 19),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      s.t('อ่านยอดจากสลิป', 'Scan Slip'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _isScanningImage
+                        ? null
+                        : () => _scanSlip(ImageSource.gallery),
+                    child: Text(s.t('รูปภาพ', 'Photos')),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _isScanningImage
+                        ? null
+                        : () => _scanSlip(ImageSource.camera),
+                    icon: const Icon(Icons.camera_alt_outlined, size: 19),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
           ],
 
-          // Income Source Quick Chips (Replaces Wallets when Type == Income!)
+          // Type Segmented Switcher
+          SegmentedButton<TransactionType>(
+            segments: [
+              ButtonSegment(
+                value: TransactionType.expense,
+                label: Text(s.t('รายจ่าย', 'Expense')),
+              ),
+              ButtonSegment(
+                value: TransactionType.income,
+                label: Text(s.income),
+              ),
+              ButtonSegment(
+                value: TransactionType.transfer,
+                label: Text(s.t('โอนตัวเอง', 'Transfer')),
+              ),
+            ],
+            selected: {_type},
+            onSelectionChanged: (set) => setState(() => _type = set.first),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Minimal Amount Input Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: TextField(
+                controller: _amountCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                style: AppTheme.numericStyle.copyWith(
+                  fontSize: 36,
+                  color: accentColor,
+                ),
+                decoration: InputDecoration(
+                  prefixText: '฿ ',
+                  prefixStyle: AppTheme.numericStyle.copyWith(
+                    fontSize: 30,
+                    color: accentColor.withValues(alpha: 0.7),
+                  ),
+                  hintText: '0.00',
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Income Source Quick Chips
           if (_type == TransactionType.income) ...[
             Text(
               s.t('รายรับจากไหน', 'Income Source'),
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              style:
+                  const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -528,22 +454,19 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             TextField(
               controller: _sourceOrMerchantCtrl,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: s.t(
-                  'ระบุแหล่งที่มาของรายรับ (เช่น ชื่อบริษัท, ลูกค้า, งานเสริม)',
-                  'Specify Income Source (e.g. Company, Client, Side Project)',
-                ),
-                prefixIcon: const Icon(Icons.south_west_rounded, size: 20),
+                labelText: s.t('แหล่งที่มา', 'Source'),
+                prefixIcon: const Icon(Icons.south_west_rounded, size: 19),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
           ],
 
-          // Category Grid with "+ เพิ่มหมวดหมู่" tile!
+          // Category Grid with "+ เพิ่มใหม่"
           if (_type != TransactionType.transfer) ...[
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -556,11 +479,11 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 TextButton.icon(
                   onPressed: _addCustomCategory,
                   icon: const Icon(Icons.add_rounded, size: 17),
-                  label: Text(s.t('เพิ่มหมวดหมู่', 'Add Category')),
+                  label: Text(s.t('เพิ่ม', 'Add')),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -572,7 +495,6 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 childAspectRatio: 0.92,
               ),
               itemBuilder: (context, index) {
-                // Final tile: "+ เพิ่มหมวดหมู่"
                 if (index == filteredCategories.length) {
                   return GestureDetector(
                     onTap: _addCustomCategory,
@@ -590,7 +512,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                               size: 24, color: secondaryText),
                           const SizedBox(height: 6),
                           Text(
-                            s.t('เพิ่มใหม่', 'Add New'),
+                            s.t('เพิ่มใหม่', 'New'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 10.5,
@@ -650,43 +572,35 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 );
               },
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
           ],
 
           // Date & Time Picker
           Card(
             child: ListTile(
-              leading: const Icon(Icons.calendar_today_rounded, size: 20),
+              leading: const Icon(Icons.calendar_today_rounded, size: 19),
               title: Text(
-                '${s.formatDate(_dateTime)}  •  ${s.formatTime(_dateTime)}',
+                '${s.formatDate(_dateTime)} · ${s.formatTime(_dateTime)}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              trailing: Text(
-                s.t('เปลี่ยนเวลา', 'Change'),
-                style: TextStyle(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
               onTap: _pickDateTime,
             ),
           ),
 
           if (_type != TransactionType.income) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             TextField(
               controller: _sourceOrMerchantCtrl,
-              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: _type == TransactionType.transfer
-                    ? s.t('รายละเอียดการโอน (เช่น โอนออมเงิน / ย้ายบัญชี)',
-                        'Transfer Detail')
-                    : s.t('ร้านค้า / ผู้รับเงิน', 'Merchant / Recipient'),
+                    ? s.t('รายละเอียด', 'Detail')
+                    : s.t('ชื่อรายการ / ร้านค้า', 'Title'),
                 prefixIcon: Icon(
                   _type == TransactionType.transfer
                       ? Icons.swap_horiz_rounded
-                      : Icons.storefront_outlined,
-                  size: 20,
+                      : Icons.edit_outlined,
+                  size: 19,
                 ),
               ),
             ),
@@ -699,36 +613,28 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
             controller: _noteCtrl,
             maxLines: 2,
             decoration: InputDecoration(
-              labelText: s.t('บันทึกเพิ่มเติม', 'Note'),
-              prefixIcon: const Icon(Icons.notes_rounded, size: 20),
+              labelText: s.t('บันทึก', 'Note'),
+              prefixIcon: const Icon(Icons.notes_rounded, size: 19),
             ),
           ),
 
           const SizedBox(height: 12),
 
-          // #Hashtags (MeowJot Premium Feature)
+          // #Tags
           TextField(
             controller: _tagsCtrl,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              labelText: s.t(
-                'แท็ก #Hashtag (เช่น #ทริปญี่ปุ่น #เบิกบริษัท)',
-                '#Tags (e.g. #JapanTrip #Reimburse)',
-              ),
-              prefixIcon: const Icon(Icons.tag_rounded, size: 20),
+              labelText: s.t('#แท็ก', '#Tags'),
+              prefixIcon: const Icon(Icons.tag_rounded, size: 19),
             ),
           ),
-          if (provider.allUsedTags.isNotEmpty ||
-              provider.isThai) ...[
+          if (provider.allUsedTags.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: {
-                ...provider.allUsedTags,
-                if (provider.isThai) ...['เบิกบริษัท', 'ทริปเที่ยว', 'จำเป็น', 'ของขวัญ'],
-                if (!provider.isThai) ...['Reimburse', 'Travel', 'Essential', 'Gift'],
-              }.take(8).map((tag) {
+              children: provider.allUsedTags.take(8).map((tag) {
                 final activeTags = AppProvider.parseTags(_tagsCtrl.text);
                 final isSelected = activeTags.contains(tag);
                 return FilterChip(
@@ -748,77 +654,6 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                   },
                 );
               }).toList(),
-            ),
-          ],
-
-          // Smart Batch Learning ("จำร้านนี้ตลอดไป" + "อัปเดตรายการเก่าด้วย")
-          if (_type != TransactionType.income &&
-              _sourceOrMerchantCtrl.text.trim().length >= 2) ...[
-            const SizedBox(height: 14),
-            Builder(
-              builder: (_) {
-                final otherCount = provider.countOtherTransactionsWithMerchant(
-                  _sourceOrMerchantCtrl.text.trim(),
-                  widget.existing?.id,
-                );
-                return Card(
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        dense: true,
-                        secondary:
-                            const Icon(Icons.auto_fix_high_rounded, size: 20),
-                        title: Text(
-                          _type == TransactionType.transfer
-                              ? s.t(
-                                  'จำชื่อนี้เป็นบัญชีตัวเองตลอดไป',
-                                  'Remember as my own account',
-                                )
-                              : s.t(
-                                  'จำหมวดหมู่ให้ร้านนี้ตลอดไป',
-                                  'Always use this category for this merchant',
-                                ),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          s.t(
-                            'สลิปถัดไปจาก "${_sourceOrMerchantCtrl.text.trim()}" จะจัดให้อัตโนมัติ',
-                            'Future slips from "${_sourceOrMerchantCtrl.text.trim()}" will auto-match',
-                          ),
-                          style: const TextStyle(fontSize: 11.5),
-                        ),
-                        value: _learnMerchantRule,
-                        onChanged: (v) =>
-                            setState(() => _learnMerchantRule = v),
-                      ),
-                      if (otherCount > 0) ...[
-                        const Divider(height: 1),
-                        SwitchListTile(
-                          dense: true,
-                          secondary:
-                              const Icon(Icons.update_rounded, size: 20),
-                          title: Text(
-                            s.t(
-                              'อัปเดตรายการเก่าจากร้านนี้ด้วย ($otherCount รายการ)',
-                              'Also update $otherCount past transaction(s)',
-                            ),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          value: _applyRuleToPast,
-                          onChanged: (v) =>
-                              setState(() => _applyRuleToPast = v),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              },
             ),
           ],
         ],
