@@ -34,20 +34,22 @@ jobs:
           flutter test
 
       - name: Configure persistent Android release signing keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_B64" | base64 --decode > android/app/moneytrack-release.jks
-          cat << EOF > android/key.properties
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/moneytrack-release.jks
+            cat << EOF > android/key.properties
           storePassword=${KEYSTORE_PASS}
           keyPassword=${KEY_PASS}
           keyAlias=${KEY_ALIAS}
           storeFile=moneytrack-release.jks
           EOF
+            echo "Persistent Android release signing keystore configured."
+          fi
 
       - name: Build Split Release APKs
         run: flutter build apk --release --split-per-abi
