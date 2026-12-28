@@ -5,14 +5,17 @@ import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
 import '../l10n/app_strings.dart';
 import '../models/account_model.dart';
+import '../models/bill_todo_model.dart';
 import '../models/budget_model.dart';
 import '../models/category_model.dart';
+import '../models/folder_model.dart';
 import '../models/goal_model.dart';
 import '../models/merchant_rule_model.dart';
 import '../models/pending_slip_model.dart';
 import '../models/recurring_model.dart';
 import '../models/transaction_model.dart';
 import '../services/backup_export_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/security_service.dart';
 import '../services/slip_scanner_service.dart';
 
@@ -38,6 +41,9 @@ class AppProvider extends ChangeNotifier {
   List<RecurringModel> recurrings = [];
   List<PendingSlipModel> pendingSlips = [];
   List<MerchantRuleModel> merchantRules = [];
+  List<ExpenseFolderModel> folders = [];
+  List<BillTodoModel> billTodos = [];
+  List<BillTodoPaymentModel> billTodoPayments = [];
 
   // UI & Preferences state
   bool isLoading = true;
@@ -172,7 +178,11 @@ class AppProvider extends ChangeNotifier {
     recurrings = await db.getRecurrings();
     pendingSlips = await db.getPendingSlips(onlyPending: true);
     merchantRules = await db.getMerchantRules();
+    folders = await db.getFolders();
+    billTodos = await db.getBillTodos();
+    billTodoPayments = await db.getBillTodoPayments();
     notifyListeners();
+    syncHomeWidget();
   }
 
   // --- Preferences ---
@@ -208,6 +218,7 @@ class AppProvider extends ChangeNotifier {
         ? DateTime(now.year, now.month - 1)
         : DateTime(now.year, now.month);
     notifyListeners();
+    syncHomeWidget();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -222,6 +233,7 @@ class AppProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('is_thai', thai);
     notifyListeners();
+    syncHomeWidget();
   }
 
   Future<void> toggleHideBalances() async {
@@ -229,6 +241,7 @@ class AppProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('hide_balances', hideBalances);
     notifyListeners();
+    syncHomeWidget();
   }
 
   Future<void> setAutoScanSettings({
@@ -255,11 +268,13 @@ class AppProvider extends ChangeNotifier {
   void setSelectedMonth(DateTime month) {
     selectedMonth = DateTime(month.year, month.month);
     notifyListeners();
+    syncHomeWidget();
   }
 
   void changeMonth(int delta) {
     selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + delta);
     notifyListeners();
+    syncHomeWidget();
   }
 
   /// Computes `[start, endExclusive)` for the given month respecting `cycleStartDay`.
@@ -685,6 +700,9 @@ class AppProvider extends ChangeNotifier {
       lastScanSummary = finalSummary;
 
       await reloadAll();
+      if (autoLogged > 0) {
+        await autoSyncBillTodosWithSlips(selectedMonth);
+      }
       return finalSummary;
     } catch (e) {
       final errSummary = DeviceScanSummary(
@@ -823,6 +841,279 @@ class AppProvider extends ChangeNotifier {
   Future<void> resetScannedHistory() async {
     await db.clearScannedAssetsHistory();
     notifyListeners();
+  }
+
+  // --- Expense Folders (Trips / Events) ---
+  Map<String, ExpenseFolderModel> get folderMap =>
+      {for (final f in folders) f.id: f};
+
+  List<TransactionModel> transactionsForFolder(String folderId) {
+    return transactions.where((t) => t.folderId == folderId).toList();
+  }
+
+  double totalExpenseForFolder(String folderId) {
+    return transactions
+        .where((t) => t.folderId == folderId && t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  Future<void> saveFolder(ExpenseFolderModel folder) async {
+    await db.upsertFolder(folder);
+    await reloadAll();
+  }
+
+  Future<void> deleteFolder(String id) async {
+    await db.deleteFolder(id);
+    await reloadAll();
+  }
+
+  Future<void> setTransactionFolder(String txId, String? folderId) async {
+    await db.setTransactionFolder(txId, folderId);
+    await reloadAll();
+  }
+
+  // --- Monthly Bill To-Do & Anti-Double-Deduction Slip Sync ---
+  String cycleKeyForMonth(DateTime month) =>
+      '${month.year}-${month.month.toString().padLeft(2, '0')}';
+
+  BillTodoPaymentModel? paymentForTodoInCycle(String todoId, DateTime month) {
+    final key = cycleKeyForMonth(month);
+    for (final p in billTodoPayments) {
+      if (p.todoId == todoId && p.cycleKey == key) return p;
+    }
+    return null;
+  }
+
+  int paidInstallmentsCount(BillTodoModel todo) {
+    final loggedPayments =
+        billTodoPayments.where((p) => p.todoId == todo.id).length;
+    return todo.initialPaidInstallments + loggedPayments;
+  }
+
+  /// Active monthly bills & ongoing installments for the given cycle.
+  List<BillTodoModel> activeBillTodosForMonth(DateTime month) {
+    return billTodos.where((todo) {
+      if (!todo.isActive) return false;
+      if (!todo.isInstallment || todo.totalInstallments <= 0) return true;
+      final alreadyPaidThisCycle = paymentForTodoInCycle(todo.id, month) != null;
+      if (alreadyPaidThisCycle) return true;
+      return paidInstallmentsCount(todo) < todo.totalInstallments;
+    }).toList();
+  }
+
+  Future<void> saveBillTodo(BillTodoModel todo) async {
+    await db.upsertBillTodo(todo);
+    await reloadAll();
+  }
+
+  Future<void> deleteBillTodo(String id) async {
+    await db.deleteBillTodo(id);
+    await reloadAll();
+  }
+
+  /// Finds unlinked expense transactions/slips in the given cycle that match
+  /// a Bill To-Do amount (within ±฿1) so linking NEVER deducts the expense twice!
+  List<TransactionModel> findMatchingSlipsForTodo(
+    BillTodoModel todo,
+    DateTime month, {
+    double tolerance = 1.0,
+  }) {
+    final linkedTxIds = billTodoPayments
+        .map((p) => p.linkedTransactionId)
+        .whereType<String>()
+        .toSet();
+
+    final matches = transactionsForMonth(month).where((tx) {
+      if (tx.type != TransactionType.expense) return false;
+      if (linkedTxIds.contains(tx.id)) return false;
+      return (tx.amount - todo.amount).abs() <= tolerance;
+    }).toList();
+
+    matches.sort((a, b) {
+      final diffA = (a.amount - todo.amount).abs();
+      final diffB = (b.amount - todo.amount).abs();
+      if (diffA != diffB) return diffA.compareTo(diffB);
+      return b.dateTime.compareTo(a.dateTime);
+    });
+    return matches;
+  }
+
+  /// Marks a monthly Bill To-Do as paid:
+  /// - If `linkedTransaction` is provided -> links to that existing slip/tx (ZERO double deduction!).
+  /// - If `createTransaction == false` -> marks paid without creating a duplicate tx.
+  /// - If `createTransaction == true` -> creates 1 expense tx and links it.
+  Future<void> markBillTodoPaid({
+    required BillTodoModel todo,
+    required DateTime month,
+    TransactionModel? linkedTransaction,
+    bool createTransaction = false,
+  }) async {
+    final existing = paymentForTodoInCycle(todo.id, month);
+    if (existing != null) return;
+
+    String? txId = linkedTransaction?.id;
+    bool createdTx = false;
+    double paidAmount = linkedTransaction?.amount ?? todo.amount;
+
+    if (linkedTransaction == null && createTransaction) {
+      final defaultAccId =
+          accounts.isNotEmpty ? accounts.first.id : 'acc_default';
+      final newTx = TransactionModel(
+        id: _uuid.v4(),
+        type: TransactionType.expense,
+        amount: todo.amount,
+        categoryId: todo.categoryId,
+        accountId: defaultAccId,
+        dateTime: DateTime.now(),
+        note: todo.title,
+        merchantName: todo.title,
+        createdAt: DateTime.now(),
+      );
+      await db.upsertTransaction(newTx);
+      txId = newTx.id;
+      createdTx = true;
+    }
+
+    final payment = BillTodoPaymentModel(
+      id: _uuid.v4(),
+      todoId: todo.id,
+      cycleKey: cycleKeyForMonth(month),
+      linkedTransactionId: txId,
+      createdTransaction: createdTx,
+      paidAmount: paidAmount,
+      paidAt: DateTime.now(),
+    );
+    await db.upsertBillTodoPayment(payment);
+    await reloadAll();
+  }
+
+  /// Unchecks a paid Bill To-Do item for the cycle.
+  /// Only removes a transaction if it was auto-created by To-Do (NEVER deletes a real bank slip!).
+  Future<void> unmarkBillTodoPaid(BillTodoModel todo, DateTime month) async {
+    final existing = paymentForTodoInCycle(todo.id, month);
+    if (existing == null) return;
+    await db.deleteBillTodoPayment(existing.id);
+    if (existing.createdTransaction && existing.linkedTransactionId != null) {
+      await db.deleteTransaction(existing.linkedTransactionId!);
+    }
+    await reloadAll();
+  }
+
+  /// Automatically matches unpaid Bill To-Do items against unlinked slips/expenses
+  /// with exact amount match (±฿0.01) so scanned bank slips automatically tick off
+  /// monthly bills WITHOUT double-deducting!
+  Future<int> autoSyncBillTodosWithSlips(DateTime month) async {
+    final active = activeBillTodosForMonth(month);
+    int matchedCount = 0;
+
+    final usedTxIds = billTodoPayments
+        .map((p) => p.linkedTransactionId)
+        .whereType<String>()
+        .toSet();
+
+    final cycleExpenses = transactionsForMonth(month)
+        .where((t) => t.type == TransactionType.expense)
+        .toList();
+
+    for (final todo in active) {
+      if (paymentForTodoInCycle(todo.id, month) != null) continue;
+      final exactHit = cycleExpenses.where((tx) {
+        if (usedTxIds.contains(tx.id)) return false;
+        return (tx.amount - todo.amount).abs() < 0.01;
+      }).firstOrNull;
+
+      if (exactHit != null) {
+        usedTxIds.add(exactHit.id);
+        await db.upsertBillTodoPayment(
+          BillTodoPaymentModel(
+            id: _uuid.v4(),
+            todoId: todo.id,
+            cycleKey: cycleKeyForMonth(month),
+            linkedTransactionId: exactHit.id,
+            createdTransaction: false,
+            paidAmount: exactHit.amount,
+            paidAt: exactHit.dateTime,
+          ),
+        );
+        matchedCount++;
+      }
+    }
+
+    if (matchedCount > 0) {
+      await reloadAll();
+    }
+    return matchedCount;
+  }
+
+  // --- Android Home Screen App Widget Sync ---
+  Future<void> syncHomeWidget() async {
+    final s = strings;
+    final monthTxs = transactionsForMonth(selectedMonth);
+    final inc = incomeForMonth(selectedMonth);
+    final exp = expenseForMonth(selectedMonth);
+    final net = inc - exp;
+
+    final overallBudget = budgets
+        .where((b) => b.categoryId == null && b.isActive)
+        .firstOrNull;
+    final double budgetLimit = overallBudget?.monthlyLimit ?? 0;
+    final int budgetPct = budgetLimit > 0
+        ? ((exp / budgetLimit) * 100).round().clamp(0, 100)
+        : (inc > 0 ? ((exp / inc) * 100).round().clamp(0, 100) : 0);
+
+    final recent = monthTxs.take(3).map((tx) {
+      final cat = categoryMap[tx.categoryId];
+      final title = tx.merchantName?.trim().isNotEmpty == true
+          ? tx.merchantName!.trim()
+          : (tx.note.trim().isNotEmpty
+              ? tx.note.trim()
+              : (tx.type == TransactionType.transfer
+                  ? s.transfer
+                  : (cat?.displayName(isThai) ?? s.expense)));
+      final signed = tx.type == TransactionType.income
+          ? tx.amount
+          : (tx.type == TransactionType.transfer ? tx.amount : -tx.amount);
+      return {
+        'title': title,
+        'amount': AppStrings.formatBaht(
+          signed,
+          hide: hideBalances,
+          showSign: tx.type != TransactionType.transfer,
+          compact: true,
+        ),
+      };
+    }).toList();
+
+    final monthShort = cycleStartDay <= 1
+        ? '${s.formatShortMonth(selectedMonth)} ${isThai ? selectedMonth.year + 543 : selectedMonth.year}'
+        : formatCycleLabel(selectedMonth);
+
+    await HomeWidgetService.updateWidget(
+      title: s.t('สรุปรายรับ-รายจ่าย', 'Money Track'),
+      monthLabel: monthShort,
+      txCountLabel: s.t('${monthTxs.length} รายการ', '${monthTxs.length} items'),
+      netLabel: s.t('คงเหลือสุทธิ', 'Net Balance'),
+      netAmount: AppStrings.formatBaht(
+        net,
+        hide: hideBalances,
+        showSign: true,
+        compact: true,
+      ),
+      isNetPositive: net >= 0,
+      incomeText:
+          '${s.t('รับ', 'In')} ${AppStrings.formatBaht(inc, hide: hideBalances, showSign: true, compact: true)}',
+      expenseText:
+          '${s.t('จ่าย', 'Out')} ${AppStrings.formatBaht(-exp, hide: hideBalances, showSign: true, compact: true)}',
+      recentTitle: s.recentTransactions,
+      recentItems: recent,
+      budgetLeftLabel: budgetLimit > 0
+          ? s.t('งบ $budgetPct%', 'Budget $budgetPct%')
+          : s.t('ใช้ไป $budgetPct%', 'Spent $budgetPct%'),
+      budgetRightLabel: budgetLimit > 0
+          ? '${AppStrings.formatBaht(exp, hide: hideBalances, compact: true)}/${AppStrings.formatBaht(budgetLimit, hide: hideBalances, compact: true).replaceFirst('฿', '')}'
+          : AppStrings.formatBaht(exp, hide: hideBalances, compact: true),
+      budgetPercent: budgetPct,
+    );
   }
 
   // --- Demo Data & Backup ---

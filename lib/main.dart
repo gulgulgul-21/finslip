@@ -232,10 +232,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             selectedIcon: const Icon(Icons.donut_large_rounded),
             label: s.navAnalytics,
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.savings_outlined),
-            selectedIcon: const Icon(Icons.savings_rounded),
-            label: s.navPlanning,
+          const NavigationDestination(
+            icon: Icon(Icons.check_box_outlined),
+            selectedIcon: Icon(Icons.check_box_rounded),
+            label: 'To-Do',
           ),
           NavigationDestination(
             icon: const Icon(Icons.tune_outlined),

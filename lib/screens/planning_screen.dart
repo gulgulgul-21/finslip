@@ -6,11 +6,10 @@ import '../l10n/app_strings.dart';
 import '../models/budget_model.dart';
 import '../models/category_model.dart';
 import '../models/goal_model.dart';
-import '../models/recurring_model.dart';
-import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
+import 'bill_todo_tab.dart';
 
 class PlanningScreen extends StatelessWidget {
   const PlanningScreen({super.key});
@@ -24,20 +23,20 @@ class PlanningScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(s.navPlanning),
+          title: Text(s.t('To-Do & แผนการเงิน', 'To-Do & Planning')),
           bottom: TabBar(
             tabs: [
+              const Tab(text: 'To-Do'),
               Tab(text: s.t('งบประมาณ', 'Budgets')),
               Tab(text: s.t('เป้าหมายออม', 'Goals')),
-              Tab(text: s.t('รายการประจำ', 'Recurring')),
             ],
           ),
         ),
         body: const TabBarView(
           children: [
+            BillTodoTab(),
             _BudgetsTab(),
             _GoalsTab(),
-            _RecurringTab(),
           ],
         ),
       ),
@@ -578,268 +577,6 @@ class _GoalsTab extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-      ],
-    );
-  }
-}
-
-class _RecurringTab extends StatelessWidget {
-  const _RecurringTab();
-
-  void _showAddRecurring(BuildContext context) {
-    final provider = context.read<AppProvider>();
-    final s = provider.strings;
-    final titleCtrl = TextEditingController();
-    final amountCtrl = TextEditingController();
-    var type = TransactionType.expense;
-    var freq = RecurringFrequency.monthly;
-    var catId = 'cat_bills';
-    var accId =
-        provider.accounts.isNotEmpty ? provider.accounts.first.id : 'acc_kbank';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final cats = provider.categories
-              .where(
-                (c) =>
-                    c.kind ==
-                    (type == TransactionType.income
-                        ? CategoryKind.income
-                        : CategoryKind.expense),
-              )
-              .toList();
-          if (!cats.any((c) => c.id == catId) && cats.isNotEmpty) {
-            catId = cats.first.id;
-          }
-
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              8,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.t('เพิ่มรายการประจำอัตโนมัติ', 'Add Recurring Rule'),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<TransactionType>(
-                    segments: [
-                      ButtonSegment(
-                          value: TransactionType.expense,
-                          label: Text(s.expense)),
-                      ButtonSegment(
-                          value: TransactionType.income, label: Text(s.income)),
-                    ],
-                    selected: {type},
-                    onSelectionChanged: (set) =>
-                        setModalState(() => type = set.first),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: InputDecoration(
-                      labelText:
-                          s.t('ชื่อรายการ (เช่น Netflix, เงินเดือน)', 'Title'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: amountCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: s.t('จำนวนเงิน (บาท)', 'Amount'),
-                      prefixText: '฿ ',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<RecurringFrequency>(
-                    initialValue: freq,
-                    decoration: InputDecoration(
-                      labelText: s.t('ความถี่', 'Frequency'),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: RecurringFrequency.daily,
-                        child: Text(s.t('ทุกวัน', 'Daily')),
-                      ),
-                      DropdownMenuItem(
-                        value: RecurringFrequency.weekly,
-                        child: Text(s.t('ทุกสัปดาห์', 'Weekly')),
-                      ),
-                      DropdownMenuItem(
-                        value: RecurringFrequency.monthly,
-                        child: Text(s.t('ทุกเดือน', 'Monthly')),
-                      ),
-                      DropdownMenuItem(
-                        value: RecurringFrequency.yearly,
-                        child: Text(s.t('ทุกปี', 'Yearly')),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => freq = v);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: catId,
-                    decoration: InputDecoration(
-                      labelText: s.t('หมวดหมู่', 'Category'),
-                    ),
-                    items: cats
-                        .map(
-                          (c) => DropdownMenuItem(
-                            value: c.id,
-                            child: Text(c.displayName(provider.isThai)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => catId = v);
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () async {
-                        final amt = double.tryParse(
-                            amountCtrl.text.replaceAll(',', '').trim());
-                        if (titleCtrl.text.trim().isEmpty ||
-                            amt == null ||
-                            amt <= 0) {
-                          return;
-                        }
-                        final now = DateTime.now();
-                        await provider.saveRecurring(
-                          RecurringModel(
-                            id: const Uuid().v4(),
-                            title: titleCtrl.text.trim(),
-                            type: type,
-                            amount: amt,
-                            categoryId: catId,
-                            accountId: accId,
-                            frequency: freq,
-                            nextDueDate: now.add(const Duration(days: 30)),
-                          ),
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      child: Text(s.save),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final s = provider.strings;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
-      children: [
-        OutlinedButton.icon(
-          onPressed: () => _showAddRecurring(context),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          icon: const Icon(Icons.repeat_rounded),
-          label: Text(s.t('เพิ่มรายการประจำ / สมาชิก', 'Add Recurring Bill')),
-        ),
-        const SizedBox(height: 14),
-        if (provider.recurrings.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: Text(
-                  s.t('ยังไม่มีรายการประจำ', 'No recurring schedules yet'),
-                  style: TextStyle(
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.lightTextSecondary,
-                  ),
-                ),
-              ),
-            ),
-          )
-        else
-          ...provider.recurrings.map((rec) {
-            final cat = provider.categoryMap[rec.categoryId];
-            final color = rec.type == TransactionType.income
-                ? AppColors.income
-                : AppColors.expense;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: ListTile(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      AppIcons.fromKey(cat?.iconKey ?? 'subscription'),
-                      color: color,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(
-                    rec.title,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${rec.frequency.name.toUpperCase()} • ${s.t('รอบถัดไป', 'Next')}: ${s.formatDate(rec.nextDueDate)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        AppStrings.formatBaht(
-                          rec.amount,
-                          hide: provider.hideBalances,
-                          compact: true,
-                        ),
-                        style: AppTheme.numericStyle.copyWith(color: color),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        onPressed: () => provider.deleteRecurring(rec.id),
                       ),
                     ],
                   ),

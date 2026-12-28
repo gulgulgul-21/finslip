@@ -1,6 +1,10 @@
 import 'package:finslip/data/database_helper.dart';
+import 'package:finslip/models/bill_todo_model.dart';
+import 'package:finslip/models/folder_model.dart';
 import 'package:finslip/models/transaction_model.dart';
+import 'package:finslip/providers/app_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -58,6 +62,94 @@ void main() {
     await dbHelper.loadDemoData();
     expect((await dbHelper.getTransactions()).length, greaterThan(10));
     expect((await dbHelper.getPendingSlips()).length, 3);
+
+    await dbHelper.close();
+  });
+
+  test('Expense Folders and Bill To-Do slip-sync prevent double deduction',
+      () async {
+    SharedPreferences.setMockInitialValues({'auto_scan_on_open': false});
+    final dbHelper = DatabaseHelper(
+      customPath: inMemoryDatabasePath,
+      customFactory: databaseFactoryFfi,
+    );
+    final provider = AppProvider(databaseHelper: dbHelper);
+    await provider.initialize();
+
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+    provider.setSelectedMonth(month);
+
+    // 1. Create a Trip Folder and assign an expense slip to it
+    final tripFolder = ExpenseFolderModel(
+      id: 'folder_trang',
+      name: 'ตรัง',
+      iconKey: 'vacation',
+      createdAt: now,
+    );
+    await provider.saveFolder(tripFolder);
+
+    final slipTx = TransactionModel(
+      id: 'slip_bill_400',
+      type: TransactionType.expense,
+      amount: 400.0,
+      categoryId: 'cat_bills',
+      accountId: 'acc_kbank',
+      dateTime: DateTime(now.year, now.month, 10, 12, 0),
+      bankCode: '004',
+      bankName: 'KBANK',
+      isAutoDetected: true,
+      folderId: tripFolder.id,
+      createdAt: now,
+    );
+    await provider.saveTransaction(slipTx);
+
+    expect(provider.totalExpenseForFolder('folder_trang'), closeTo(400.0, 0.01));
+
+    // 2. Create a Monthly Bill To-Do for ฿400 and an Installment 2/6 for ฿230
+    final billTodo = BillTodoModel(
+      id: 'todo_net',
+      title: 'ค่าเน็ต',
+      amount: 400.0,
+      createdAt: now,
+    );
+    final instTodo = BillTodoModel(
+      id: 'todo_inst',
+      title: 'ผ่อนหูฟัง',
+      amount: 230.0,
+      isInstallment: true,
+      totalInstallments: 6,
+      initialPaidInstallments: 2,
+      createdAt: now,
+    );
+    await provider.saveBillTodo(billTodo);
+    await provider.saveBillTodo(instTodo);
+
+    // 3. Auto-sync matches the existing ฿400 bank slip WITHOUT double-deducting!
+    final synced = await provider.autoSyncBillTodosWithSlips(month);
+    expect(synced, 1);
+    expect(provider.paymentForTodoInCycle('todo_net', month), isNotNull);
+    expect(provider.transactions.length, 1); // Still only 1 tx (zero double deduction!)
+    expect(provider.expenseForMonth(month), closeTo(400.0, 0.01));
+
+    // 4. Unmarking a slip-linked To-Do does NOT delete the real bank slip
+    await provider.unmarkBillTodoPaid(billTodo, month);
+    expect(provider.paymentForTodoInCycle('todo_net', month), isNull);
+    expect(provider.transactions.length, 1);
+
+    // 5. Marking installment paid with createTransaction increments count from 2 -> 3
+    await provider.markBillTodoPaid(
+      todo: instTodo,
+      month: month,
+      createTransaction: true,
+    );
+    expect(provider.paidInstallmentsCount(instTodo), 3);
+    expect(provider.expenseForMonth(month), closeTo(630.0, 0.01));
+
+    // Deleting folder preserves its transactions
+    await provider.deleteFolder('folder_trang');
+    expect(provider.folders, isEmpty);
+    expect(provider.transactions.length, 2);
 
     await dbHelper.close();
   });

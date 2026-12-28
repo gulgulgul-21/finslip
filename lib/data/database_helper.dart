@@ -2,8 +2,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/account_model.dart';
+import '../models/bill_todo_model.dart';
 import '../models/budget_model.dart';
 import '../models/category_model.dart';
+import '../models/folder_model.dart';
 import '../models/goal_model.dart';
 import '../models/merchant_rule_model.dart';
 import '../models/pending_slip_model.dart';
@@ -13,7 +15,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 4;
 
   Database? _db;
   final String? customPath;
@@ -49,7 +51,6 @@ class DatabaseHelper {
       await _safeAddColumn(db, 'pending_slips', 'classification_reason TEXT');
     }
     if (oldVersion < 3) {
-      // Refresh built-in Thai + English merchant rules while preserving custom user rules
       await db.delete('merchant_rules', where: 'is_built_in = 1');
       final batch = db.batch();
       for (final rule in SeedData.defaultMerchantRules()) {
@@ -61,6 +62,49 @@ class DatabaseHelper {
       }
       await batch.commit(noResult: true);
     }
+    if (oldVersion < 4) {
+      await _safeAddColumn(db, 'transactions', 'folder_id TEXT');
+      await _createV4Tables(db);
+    }
+  }
+
+  Future<void> _createV4Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon_key TEXT NOT NULL DEFAULT 'folder',
+        color_value INTEGER NOT NULL DEFAULT 4279286145,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_todos (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        category_id TEXT NOT NULL DEFAULT 'cat_bills',
+        is_installment INTEGER NOT NULL DEFAULT 0,
+        total_installments INTEGER NOT NULL DEFAULT 0,
+        initial_paid_installments INTEGER NOT NULL DEFAULT 0,
+        due_day INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_todo_payments (
+        id TEXT PRIMARY KEY,
+        todo_id TEXT NOT NULL,
+        cycle_key TEXT NOT NULL,
+        linked_transaction_id TEXT,
+        created_transaction INTEGER NOT NULL DEFAULT 0,
+        paid_amount REAL NOT NULL,
+        paid_at INTEGER NOT NULL
+      )
+    ''');
   }
 
   Future<void> _safeAddColumn(Database db, String table, String columnDef) async {
@@ -117,6 +161,7 @@ class DatabaseHelper {
         bank_name TEXT,
         is_auto_detected INTEGER NOT NULL DEFAULT 0,
         tags TEXT NOT NULL DEFAULT '',
+        folder_id TEXT,
         created_at INTEGER NOT NULL
       )
     ''');
@@ -209,6 +254,8 @@ class DatabaseHelper {
         is_built_in INTEGER NOT NULL DEFAULT 0
       )
     ''');
+
+    await _createV4Tables(db);
 
     // Seed default Thai banks, categories, and smart merchant rules
     final batch = db.batch();
@@ -475,6 +522,95 @@ class DatabaseHelper {
     await db.delete('merchant_rules', where: 'id = ?', whereArgs: [id]);
   }
 
+  // --- Expense Folders ---
+  Future<List<ExpenseFolderModel>> getFolders() async {
+    final db = await database;
+    final rows = await db.query('folders', orderBy: 'created_at DESC');
+    return rows.map(ExpenseFolderModel.fromMap).toList();
+  }
+
+  Future<void> upsertFolder(ExpenseFolderModel folder) async {
+    final db = await database;
+    await db.insert(
+      'folders',
+      folder.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteFolder(String id) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'transactions',
+        {'folder_id': null},
+        where: 'folder_id = ?',
+        whereArgs: [id],
+      );
+      await txn.delete('folders', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  Future<void> setTransactionFolder(String txId, String? folderId) async {
+    final db = await database;
+    await db.update(
+      'transactions',
+      {'folder_id': folderId},
+      where: 'id = ?',
+      whereArgs: [txId],
+    );
+  }
+
+  // --- Bill To-Do & Payments ---
+  Future<List<BillTodoModel>> getBillTodos() async {
+    final db = await database;
+    final rows = await db.query(
+      'bill_todos',
+      orderBy: 'due_day ASC, created_at DESC',
+    );
+    return rows.map(BillTodoModel.fromMap).toList();
+  }
+
+  Future<void> upsertBillTodo(BillTodoModel todo) async {
+    final db = await database;
+    await db.insert(
+      'bill_todos',
+      todo.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteBillTodo(String id) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('bill_todo_payments', where: 'todo_id = ?', whereArgs: [id]);
+      await txn.delete('bill_todos', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  Future<List<BillTodoPaymentModel>> getBillTodoPayments() async {
+    final db = await database;
+    final rows = await db.query(
+      'bill_todo_payments',
+      orderBy: 'paid_at DESC',
+    );
+    return rows.map(BillTodoPaymentModel.fromMap).toList();
+  }
+
+  Future<void> upsertBillTodoPayment(BillTodoPaymentModel payment) async {
+    final db = await database;
+    await db.insert(
+      'bill_todo_payments',
+      payment.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteBillTodoPayment(String id) async {
+    final db = await database;
+    await db.delete('bill_todo_payments', where: 'id = ?', whereArgs: [id]);
+  }
+
   // --- Full Backup Export & Restore ---
   Future<Map<String, dynamic>> exportAllData() async {
     final db = await database;
@@ -490,6 +626,9 @@ class DatabaseHelper {
       'recurrings': await db.query('recurrings'),
       'merchant_rules': await db.query('merchant_rules'),
       'pending_slips': await db.query('pending_slips'),
+      'folders': await db.query('folders'),
+      'bill_todos': await db.query('bill_todos'),
+      'bill_todo_payments': await db.query('bill_todo_payments'),
     };
   }
 
@@ -505,6 +644,9 @@ class DatabaseHelper {
         'recurrings',
         'merchant_rules',
         'pending_slips',
+        'folders',
+        'bill_todos',
+        'bill_todo_payments',
       ];
       for (final table in tables) {
         if (backup[table] is List) {

@@ -12,15 +12,18 @@ import '../theme/app_theme.dart';
 import '../widgets/category_editor_sheet.dart';
 import '../widgets/icon_picker_helper.dart';
 import '../widgets/slip_image_viewer.dart';
+import 'folder_detail_screen.dart';
 
 class AddEditTransactionScreen extends StatefulWidget {
   final TransactionModel? existing;
   final TransactionType initialType;
+  final String? initialFolderId;
 
   const AddEditTransactionScreen({
     super.key,
     this.existing,
     this.initialType = TransactionType.expense,
+    this.initialFolderId,
   });
 
   @override
@@ -57,6 +60,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   late TransactionType _type;
   late String _categoryId;
   late DateTime _dateTime;
+  String? _folderId;
   String? _slipImagePath;
   String? _slipRefId;
   String? _bankCode;
@@ -74,6 +78,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       _amountCtrl.text = ex.amount.toStringAsFixed(2);
       _categoryId = ex.categoryId;
       _dateTime = ex.dateTime;
+      _folderId = ex.folderId;
       _sourceOrMerchantCtrl.text = ex.merchantName ?? '';
       _noteCtrl.text = ex.note;
       _tagsCtrl.text = ex.tags;
@@ -85,6 +90,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     } else {
       _type = widget.initialType;
       _dateTime = DateTime.now();
+      _folderId = widget.initialFolderId;
       final cats = provider.categories
           .where((c) => c.kind == _categoryKindFor(_type))
           .toList();
@@ -226,6 +232,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       bankName: _bankName,
       isAutoDetected: _isAutoDetected,
       tags: normalizedTags,
+      folderId: _folderId,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
@@ -655,6 +662,54 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 );
               }).toList(),
             ),
+          ],
+
+          // Expense Folder Selector (for trips/events)
+          if (_type == TransactionType.expense) ...[
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  s.t('โฟลเดอร์รวมยอด', 'Folder'),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final created = await showFolderEditorSheet(context);
+                    if (created != null && mounted) {
+                      setState(() => _folderId = created.id);
+                    }
+                  },
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: Text(s.t('สร้าง', 'New')),
+                ),
+              ],
+            ),
+            if (provider.folders.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: provider.folders.map((f) {
+                  final sel = _folderId == f.id;
+                  final color = Color(f.colorValue);
+                  return ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: Icon(
+                      AppIcons.fromKey(f.iconKey),
+                      size: 15,
+                      color: color,
+                    ),
+                    label: Text(f.name, style: const TextStyle(fontSize: 12)),
+                    selected: sel,
+                    onSelected: (v) =>
+                        setState(() => _folderId = v ? f.id : null),
+                  );
+                }).toList(),
+              ),
           ],
         ],
       ),

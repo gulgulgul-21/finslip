@@ -44,13 +44,16 @@ class AppIcons {
     'ewallet': Icons.account_balance_wallet_rounded,
     'savings': Icons.savings_rounded,
 
-    // Goals
+    // Goals & Folders
     'emergency': Icons.shield_rounded,
     'laptop': Icons.devices_rounded,
     'car': Icons.directions_car_filled_rounded,
     'house': Icons.villa_rounded,
     'vacation': Icons.beach_access_rounded,
     'star': Icons.auto_awesome_rounded,
+    'folder': Icons.folder_rounded,
+    'mountain': Icons.landscape_rounded,
+    'event': Icons.celebration_rounded,
   };
 
   static IconData fromKey(String key) {
@@ -84,8 +87,8 @@ class AppIcons {
     'investment',
     'dividend',
     'refund',
-    'other_expense',
     'other_income',
+    'other_expense',
   ];
 
   static const List<String> accountKeys = [
@@ -106,5 +109,18 @@ class AppIcons {
     'star',
     'savings',
     'education',
+  ];
+
+  static const List<String> folderKeys = [
+    'folder',
+    'travel',
+    'vacation',
+    'mountain',
+    'car',
+    'event',
+    'food',
+    'shopping',
+    'gift',
+    'star',
   ];
 }

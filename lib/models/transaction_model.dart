@@ -27,6 +27,7 @@ class TransactionModel {
   final String? bankName;
   final bool isAutoDetected;
   final String tags;
+  final String? folderId;
   final DateTime createdAt;
 
   const TransactionModel({
@@ -45,6 +46,7 @@ class TransactionModel {
     this.bankName,
     this.isAutoDetected = false,
     this.tags = '',
+    this.folderId,
     required this.createdAt,
   });
 
@@ -64,6 +66,8 @@ class TransactionModel {
     String? bankName,
     bool? isAutoDetected,
     String? tags,
+    String? folderId,
+    bool clearFolder = false,
     DateTime? createdAt,
   }) {
     return TransactionModel(
@@ -82,6 +86,7 @@ class TransactionModel {
       bankName: bankName ?? this.bankName,
       isAutoDetected: isAutoDetected ?? this.isAutoDetected,
       tags: tags ?? this.tags,
+      folderId: clearFolder ? null : (folderId ?? this.folderId),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -102,6 +107,7 @@ class TransactionModel {
     'bank_name': bankName,
     'is_auto_detected': isAutoDetected ? 1 : 0,
     'tags': tags,
+    'folder_id': folderId,
     'created_at': createdAt.millisecondsSinceEpoch,
   };
 
@@ -123,6 +129,7 @@ class TransactionModel {
     bankName: map['bank_name'] as String?,
     isAutoDetected: (map['is_auto_detected'] as int? ?? 0) == 1,
     tags: map['tags'] as String? ?? '',
+    folderId: map['folder_id'] as String?,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       map['created_at'] as int? ?? DateTime.now().millisecondsSinceEpoch,
     ),

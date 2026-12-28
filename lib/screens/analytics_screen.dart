@@ -7,6 +7,7 @@ import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
+import 'folder_detail_screen.dart';
 
 enum _AnalyticsPeriod { week, month, quarter, year }
 
@@ -819,6 +820,162 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 18),
+
+          // Expense Summary Folders ("โฟลเดอร์รวมยอด" — like reference image 2!)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                s.t('โฟลเดอร์รวมยอด', 'Summary Folders'),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => showFolderEditorSheet(context),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: Text(
+                  s.t('สร้างโฟลเดอร์', 'New Folder'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (provider.folders.isEmpty)
+            Card(
+              child: InkWell(
+                onTap: () => showFolderEditorSheet(context),
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 22),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.create_new_folder_outlined,
+                        size: 20,
+                        color: secondaryText,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.t('สร้างโฟลเดอร์ทริป / อีเวนต์',
+                            'Create trip or event folder'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: secondaryText,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            ...provider.folders.map((folder) {
+              final items = provider.transactionsForFolder(folder.id);
+              final total = provider.totalExpenseForFolder(folder.id);
+              final color = Color(folder.colorValue);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              FolderDetailScreen(folderId: folder.id),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              AppIcons.fromKey(folder.iconKey),
+                              color: color,
+                              size: 21,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  folder.name,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.t('${items.length} รายการ',
+                                      '${items.length} items'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                AppStrings.formatBaht(
+                                  total,
+                                  hide: provider.hideBalances,
+                                  compact: true,
+                                ),
+                                style: AppTheme.numericStyle
+                                    .copyWith(fontSize: 17),
+                              ),
+                              Text(
+                                s.t('ยอดจ่ายรวม', 'Total'),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );
