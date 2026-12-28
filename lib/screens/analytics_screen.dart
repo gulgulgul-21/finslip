@@ -8,6 +8,8 @@ import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
 
+enum _AnalyticsPeriod { week, month, quarter, year }
+
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
 
@@ -17,33 +19,143 @@ class AnalyticsScreen extends StatefulWidget {
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   int _touchedPieIndex = -1;
+  _AnalyticsPeriod _period = _AnalyticsPeriod.month;
+  int _periodOffset = 0; // 0 = current period, -1 = previous, etc.
+
+  ({
+    DateTime start,
+    DateTime endExclusive,
+    DateTime prevStart,
+    DateTime prevEndExclusive,
+    String label,
+  }) _resolveRange(AppProvider provider) {
+    final s = provider.strings;
+    final now = DateTime.now();
+
+    switch (_period) {
+      case _AnalyticsPeriod.week:
+        final today = DateTime(now.year, now.month, now.day);
+        final startOfThisWeek =
+            today.subtract(Duration(days: today.weekday - 1));
+        final start = startOfThisWeek.add(Duration(days: _periodOffset * 7));
+        final end = start.add(const Duration(days: 7));
+        final prevStart = start.subtract(const Duration(days: 7));
+        final lastDay = end.subtract(const Duration(days: 1));
+        final label =
+            '${start.day} ${s.formatShortMonth(start)} – ${lastDay.day} ${s.formatShortMonth(lastDay)}';
+        return (
+          start: start,
+          endExclusive: end,
+          prevStart: prevStart,
+          prevEndExclusive: start,
+          label: label,
+        );
+
+      case _AnalyticsPeriod.month:
+        final anchor = provider.selectedMonth;
+        final curr = provider.cycleRangeForMonth(anchor);
+        final prev = provider.cycleRangeForMonth(
+          DateTime(anchor.year, anchor.month - 1),
+        );
+        return (
+          start: curr.start,
+          endExclusive: curr.endExclusive,
+          prevStart: prev.start,
+          prevEndExclusive: prev.endExclusive,
+          label: provider.formatCycleLabel(anchor),
+        );
+
+      case _AnalyticsPeriod.quarter:
+        final currQIndex = ((now.month - 1) ~/ 3) + _periodOffset;
+        final yearShift = currQIndex >= 0
+            ? currQIndex ~/ 4
+            : -(((-currQIndex) + 3) ~/ 4);
+        final qInYear = ((currQIndex % 4) + 4) % 4;
+        final qYear = now.year + yearShift;
+        final startMonth = qInYear * 3 + 1;
+        final start = DateTime(qYear, startMonth, 1);
+        final end = DateTime(qYear, startMonth + 3, 1);
+        final prevStart = DateTime(qYear, startMonth - 3, 1);
+        final label =
+            'Q${qInYear + 1} ${provider.isThai ? qYear + 543 : qYear}';
+        return (
+          start: start,
+          endExclusive: end,
+          prevStart: prevStart,
+          prevEndExclusive: start,
+          label: label,
+        );
+
+      case _AnalyticsPeriod.year:
+        final y = now.year + _periodOffset;
+        final start = DateTime(y, 1, 1);
+        final end = DateTime(y + 1, 1, 1);
+        final prevStart = DateTime(y - 1, 1, 1);
+        final label = provider.isThai ? 'ปี ${y + 543}' : '$y';
+        return (
+          start: start,
+          endExclusive: end,
+          prevStart: prevStart,
+          prevEndExclusive: start,
+          label: label,
+        );
+    }
+  }
+
+  void _stepPeriod(AppProvider provider, int delta) {
+    if (_period == _AnalyticsPeriod.month) {
+      provider.changeMonth(delta);
+    } else {
+      setState(() => _periodOffset += delta);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
     final s = provider.strings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final month = provider.selectedMonth;
-    final prevMonth = DateTime(month.year, month.month - 1);
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    final income = provider.incomeForMonth(month);
-    final expense = provider.expenseForMonth(month);
-    final prevExpense = provider.expenseForMonth(prevMonth);
+    final range = _resolveRange(provider);
+    final periodTxs = provider.transactionsInRange(
+      range.start,
+      range.endExclusive,
+    );
+
+    final income = provider.incomeInRange(range.start, range.endExclusive);
+    final expense = provider.expenseInRange(range.start, range.endExclusive);
+    final prevExpense = provider.expenseInRange(
+      range.prevStart,
+      range.prevEndExclusive,
+    );
     final savingsRate =
         income > 0 ? (((income - expense) / income) * 100).clamp(-999, 100) : 0.0;
 
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final totalDays = range.endExclusive.difference(range.start).inDays.clamp(1, 366);
     final now = DateTime.now();
-    final elapsedDays = (month.year == now.year && month.month == now.month)
-        ? now.day.clamp(1, daysInMonth)
-        : daysInMonth;
+    final elapsedDays = now.isAfter(range.start) && now.isBefore(range.endExclusive)
+        ? (now.difference(range.start).inDays + 1).clamp(1, totalDays)
+        : totalDays;
     final dailyAverage = expense / elapsedDays;
 
     // Category spending sorted descending
-    final byCat = provider.expenseByCategoryForMonth(month).entries.toList()
+    final byCat = provider
+        .expenseByCategoryInRange(range.start, range.endExclusive)
+        .entries
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    // #Tag spending sorted descending (MeowJot Gold Feature!)
+    final byTag = provider
+        .expenseByTagInRange(range.start, range.endExclusive)
+        .entries
+        .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     // 6-month Income vs Expense data
+    final month = provider.selectedMonth;
     final sixMonths = List.generate(
       6,
       (i) => DateTime(month.year, month.month - (5 - i)),
@@ -56,18 +168,24 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       if (exp > maxBarVal) maxBarVal = exp;
     }
 
-    // Daily spending spots for selected month
-    final dailyTotals = List<double>.filled(daysInMonth, 0.0);
-    for (final tx in provider.transactionsForMonth(month)) {
+    // Daily spending pulse across selected period (capped to 31 buckets)
+    final bucketCount = totalDays <= 31 ? totalDays : 12;
+    final bucketTotals = List<double>.filled(bucketCount, 0.0);
+    for (final tx in periodTxs) {
       if (tx.type == TransactionType.expense) {
-        final dIdx = (tx.dateTime.day - 1).clamp(0, daysInMonth - 1);
-        dailyTotals[dIdx] += tx.amount;
+        final offsetDays = tx.dateTime.difference(range.start).inDays;
+        final idx = totalDays <= 31
+            ? offsetDays.clamp(0, bucketCount - 1)
+            : ((offsetDays / totalDays) * bucketCount)
+                .floor()
+                .clamp(0, bucketCount - 1);
+        bucketTotals[idx] += tx.amount;
       }
     }
 
     // Top Merchants
     final merchantTotals = <String, double>{};
-    for (final tx in provider.transactionsForMonth(month)) {
+    for (final tx in periodTxs) {
       if (tx.type == TransactionType.expense &&
           tx.merchantName != null &&
           tx.merchantName!.trim().isNotEmpty) {
@@ -85,26 +203,67 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.t('วิเคราะห์การเงิน', 'Financial Analytics')),
-        actions: [
-          IconButton(
-            onPressed: () => provider.changeMonth(-1),
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-          Center(
-            child: Text(
-              s.formatShortMonth(month),
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          IconButton(
-            onPressed: () => provider.changeMonth(1),
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
         children: [
+          // MeowJot Gold Multi-Period Switcher (Week / Month / Quarter / Year)
+          SegmentedButton<_AnalyticsPeriod>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: _AnalyticsPeriod.week,
+                label: Text(s.t('สัปดาห์', 'Week'), style: const TextStyle(fontSize: 12)),
+              ),
+              ButtonSegment(
+                value: _AnalyticsPeriod.month,
+                label: Text(s.t('เดือน', 'Month'), style: const TextStyle(fontSize: 12)),
+              ),
+              ButtonSegment(
+                value: _AnalyticsPeriod.quarter,
+                label: Text(s.t('ไตรมาส', 'Quarter'), style: const TextStyle(fontSize: 12)),
+              ),
+              ButtonSegment(
+                value: _AnalyticsPeriod.year,
+                label: Text(s.t('ปี', 'Year'), style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+            selected: {_period},
+            onSelectionChanged: (set) {
+              setState(() {
+                _period = set.first;
+                _periodOffset = 0;
+                _touchedPieIndex = -1;
+              });
+            },
+          ),
+
+          const SizedBox(height: 8),
+
+          // Period Navigation Bar
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                onPressed: () => _stepPeriod(provider, -1),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Text(
+                range.label,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              IconButton(
+                onPressed: () => _stepPeriod(provider, 1),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 6),
+
           // Top KPI Row
           Row(
             children: [
@@ -118,8 +277,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           ? AppColors.warning
                           : AppColors.expense),
                   subtitle: s.t(
-                    income > 0 ? 'เทียบกับรายรับเดือนนี้' : 'ยังไม่มีรายรับ',
-                    income > 0 ? 'Of monthly income' : 'No income yet',
+                    income > 0 ? 'เทียบกับรายรับช่วงนี้' : 'ยังไม่มีรายรับ',
+                    income > 0 ? 'Of period income' : 'No income yet',
                   ),
                 ),
               ),
@@ -134,8 +293,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ),
                   accent: AppColors.indigo,
                   subtitle: expenseChangePct != null
-                      ? '${expenseChangePct >= 0 ? '+' : ''}${expenseChangePct.toStringAsFixed(0)}% ${s.t('จากเดือนก่อน', 'vs last mo')}'
-                      : s.t('เดือนนี้', 'This month'),
+                      ? '${expenseChangePct >= 0 ? '+' : ''}${expenseChangePct.toStringAsFixed(0)}% ${s.t('จากรอบก่อน', 'vs prev')}'
+                      : range.label,
                 ),
               ),
             ],
@@ -163,12 +322,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Center(
                         child: Text(
-                          s.noTransactionsYet,
-                          style: TextStyle(
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.lightTextSecondary,
-                          ),
+                          s.t('ยังไม่มีรายจ่ายในช่วงเวลานี้',
+                              'No expenses in this period'),
+                          style: TextStyle(color: secondaryText),
                         ),
                       ),
                     )
@@ -236,9 +392,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : AppColors.lightTextSecondary,
+                                  color: secondaryText,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -300,9 +454,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                   '${(ratio * 100).toStringAsFixed(1)}%',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : AppColors.lightTextSecondary,
+                                    color: secondaryText,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -337,6 +489,86 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ),
           ),
+
+          // #Hashtag Spending Breakdown (MeowJot Gold Feature!)
+          if (byTag.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('สรุปรายจ่ายตาม #แท็ก', 'Spending by #Tag'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ...byTag.take(8).map((entry) {
+                      final ratio = expense > 0
+                          ? (entry.value / expense).clamp(0.0, 1.0)
+                          : 0.0;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? AppColors.darkSurfaceElevated
+                                        : AppColors.lightSurfaceElevated,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '#${entry.key}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  AppStrings.formatBaht(
+                                    entry.value,
+                                    hide: provider.hideBalances,
+                                    compact: true,
+                                  ),
+                                  style: AppTheme.numericStyle
+                                      .copyWith(fontSize: 13.5),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 4,
+                                color: Theme.of(context).colorScheme.primary,
+                                backgroundColor: isDark
+                                    ? AppColors.darkSurfaceElevated
+                                    : AppColors.lightSurfaceElevated,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
+          ],
 
           const SizedBox(height: 16),
 
@@ -411,9 +643,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                     s.formatShortMonth(sixMonths[idx]),
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: isDark
-                                          ? AppColors.darkTextSecondary
-                                          : AppColors.lightTextSecondary,
+                                      color: secondaryText,
                                     ),
                                   ),
                                 );
@@ -456,7 +686,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
           const SizedBox(height: 16),
 
-          // Daily Spend Curve
+          // Spending Pulse Curve
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -464,7 +694,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.t('กราฟรายจ่ายรายวัน', 'Daily Spending Pulse'),
+                    s.t('กราฟแนวโน้มรายจ่ายในช่วงนี้', 'Spending Pulse'),
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -490,16 +720,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           bottomTitles: AxisTitles(
                             sideTitles: SideTitles(
                               showTitles: true,
-                              interval: 7,
+                              interval: bucketCount > 12 ? 7 : 2,
                               getTitlesWidget: (v, _) => Padding(
                                 padding: const EdgeInsets.only(top: 6),
                                 child: Text(
                                   '${v.toInt() + 1}',
                                   style: TextStyle(
                                     fontSize: 10,
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : AppColors.lightTextSecondary,
+                                    color: secondaryText,
                                   ),
                                 ),
                               ),
@@ -509,8 +737,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         lineBarsData: [
                           LineChartBarData(
                             spots: List.generate(
-                              dailyTotals.length,
-                              (i) => FlSpot(i.toDouble(), dailyTotals[i]),
+                              bucketTotals.length,
+                              (i) => FlSpot(i.toDouble(), bucketTotals[i]),
                             ),
                             isCurved: true,
                             preventCurveOverShooting: true,
@@ -523,7 +751,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  AppColors.indigo.withValues(alpha: 0.3),
+                                  AppColors.indigo.withValues(alpha: 0.25),
                                   AppColors.indigo.withValues(alpha: 0.0),
                                 ],
                               ),

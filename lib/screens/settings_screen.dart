@@ -411,11 +411,11 @@ class SettingsScreen extends StatelessWidget {
                 const Divider(height: 1),
                 SwitchListTile(
                   secondary: const Icon(Icons.flash_on_rounded),
-                  title: Text(s.t('บันทึกอัตโนมัติเมื่อความแม่นยำสูง (≥85%)',
-                      'Auto-approve high confidence slips (≥85%)')),
+                  title: Text(s.t('จดสลิปลงบัญชีอัตโนมัติทันที (โหมด MeowJot)',
+                      'Auto-log slips directly (MeowJot Mode)')),
                   subtitle: Text(
-                    s.t('ข้ามขั้นตอนกดยืนยันสำหรับสลิปที่มี MiniQR ชัดเจน',
-                        'Skip review queue for verified non-duplicate slips'),
+                    s.t('อ่านชื่อไทย แยกโอนตัวเอง และจัดหมวดหมู่ลงรายการหลักทันทีโดยไม่ต้องกดยืนยันทีละใบ',
+                        'Reads Thai names, detects self-transfers, and auto-categorizes into ledger'),
                   ),
                   value: provider.autoApproveHighConfidence,
                   onChanged: (v) =>
@@ -456,8 +456,8 @@ class SettingsScreen extends StatelessWidget {
                       'Transfer vs Real Spend Setup')),
                   subtitle: Text(
                     transferProfileSubtitle.isEmpty
-                        ? s.t('แตะเพื่อระบุเลขบัญชี 4 หลักท้าย / ชื่อของคุณ',
-                            'Tap to set your last-4 digits & owner name')
+                        ? s.t('ตรวจจับชื่อผู้โอน=ผู้รับอัตโนมัติ (แตะเพื่อเพิ่มเลขบัญชี 4 หลักท้ายเสริม)',
+                            'Auto sender==receiver match active (tap to add optional last-4 digits)')
                         : transferProfileSubtitle,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -498,13 +498,45 @@ class SettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 18),
 
-          // Section 2: Categories, Theme & Language
+          // Section 2: Categories, Payday Cycle, Theme & Language
           _SectionHeader(
-            title: s.t('หมวดหมู่ ธีม และภาษา', 'Categories, Theme & Language'),
+            title: s.t('รอบเดือน หมวดหมู่ ธีม และภาษา',
+                'Payday Cycle, Categories, Theme & Language'),
           ),
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.event_repeat_rounded),
+                  title: Text(s.t('วันตัดรอบเดือน (ตามวันเงินเดือนออก)',
+                      'Month Start Date (Payday Cycle)')),
+                  subtitle: Text(
+                    provider.cycleStartDay == 1
+                        ? s.t('ทุกวันที่ 1 ของเดือน (รอบปกติ)',
+                            '1st of every month (standard)')
+                        : s.t(
+                            'เริ่มนับรอบใหม่ทุกวันที่ ${provider.cycleStartDay} ของเดือน',
+                            'Monthly cycle starts on day ${provider.cycleStartDay}',
+                          ),
+                  ),
+                  trailing: DropdownButton<int>(
+                    value: provider.cycleStartDay,
+                    underline: const SizedBox.shrink(),
+                    items: List.generate(
+                      28,
+                      (i) => DropdownMenuItem(
+                        value: i + 1,
+                        child: Text(
+                          s.t('วันที่ ${i + 1}', 'Day ${i + 1}'),
+                        ),
+                      ),
+                    ),
+                    onChanged: (v) {
+                      if (v != null) provider.setCycleStartDay(v);
+                    },
+                  ),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.category_outlined),
                   title: Text(s.t('จัดการหมวดหมู่ (รายรับ & รายจ่าย)',

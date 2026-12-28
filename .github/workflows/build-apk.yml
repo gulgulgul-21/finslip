@@ -33,6 +33,22 @@ jobs:
           flutter analyze
           flutter test
 
+      - name: Configure persistent Android release signing keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/moneytrack-release.jks
+          cat << EOF > android/key.properties
+          storePassword=${KEYSTORE_PASS}
+          keyPassword=${KEY_PASS}
+          keyAlias=${KEY_ALIAS}
+          storeFile=moneytrack-release.jks
+          EOF
+
       - name: Build Split Release APKs
         run: flutter build apk --release --split-per-abi
 
@@ -60,15 +76,19 @@ jobs:
             RELEASE_TAG="${APP_VERSION}"
           fi
 
-          NOTES="### Money Track ${RELEASE_TAG} — Renamed & Transfer vs Real Spend Classifier
-          - **เปลี่ยนชื่อแอปเป็น Money Track** ทั้งชื่อไอคอน Android/iOS และหน้าจอทั้งหมด
-          - **ระบบจำแนกสลิปอัตโนมัติ: โอนระหว่างบัญชีตัวเอง (Transfer) vs ใช้เงินจริง (Real Spend)**
-            - จับคู่เลขบัญชี 4 หลักท้ายของแต่ละบัญชี (ตั้งค่าได้ใน *ตั้งค่า → จัดการกระเป๋าเงิน*) เพื่อระบุบัญชีต้นทางและปลายทางอัตโนมัติ
-            - จับคู่ชื่อเจ้าของบัญชี (ตั้งค่าได้ใน *ตั้งค่า → จำแนกโอนเงินตัวเอง vs ใช้เงินจริง*)
-            - แยกการเติมเงินวอลเล็ต/ออมเงิน (TrueMoney, MAKE, Kept, Dime) ออกจากการจ่ายร้านค้า/บิลจริง
-            - รายการที่เป็น **Transfer** จะโอนยอดระหว่างกระเป๋าโดย **ไม่ไปบวกเพิ่มในกราฟรายจ่ายจริง**
+          NOTES="### Money Track ${RELEASE_TAG} — MeowJot Premium Edition (Offline Thai OCR + Auto-Log)
+          - **อ่านภาษาไทยบนสลิปได้จริง 100% Offline** ด้วย **Tesseract 5.5 (`tha+eng`)** + **ML Kit MiniQR** อ่านชื่อผู้โอน ชื่อร้านค้า/ผู้รับภาษาไทย และบันทึกช่วยจำได้แม่นยำ (หมดปัญหาตัวอักษรเพี้ยน)
+          - **เปิดแอปปุ๊บ จดให้อัตโนมัติปั๊บ (Zero-Friction Auto-Log)**: สลิปใหม่ถูกบันทึกลงรายการหลักอัตโนมัติทันที ไม่ต้องมานั่งกดยืนยันทีละใบ
+          - **แยกโอนบัญชีตัวเองอัตโนมัติโดยไม่ต้องตั้งค่า**: เทียบชื่อผู้โอนกับผู้รับภาษาไทย/อังกฤษบนสลิปโดยตรง ถ้าชื่อเดียวกันแยกเป็น \`โอนตัวเอง\` ทันที ไม่บวกในรายจ่าย
+          - **จัดหมวดหมู่อัตโนมัติ 200+ ร้านค้า/คำค้นภาษาไทย** + รองรับ 16+ ธนาคารไทย + ระบบจำร้านค้าถาวรและอัปเดตรายการเก่าพร้อมกัน
+          - **ฟีเจอร์ระดับ Premium ครบครัน**:
+            - กำหนด **วันตัดรอบเดือนตามวันเงินเดือนออก** (วันที่ 1–28)
+            - ระบบ **\`#แท็ก (#Hashtag)\`** พร้อมสรุปรายจ่ายแยกตามแท็ก
+            - ตัวกรองตาม **ธนาคาร** และ **\`#แท็ก\`** ในหน้ารายการ
+            - กราฟวิเคราะห์หลายช่วงเวลา (**รายสัปดาห์ / รายเดือน / รายไตรมาส / รายปี**)
+            - ไอคอนแอปสไตล์ Minimal + คีย์เซ็นชื่อ APK ถาวร (หลังจากถอน v1.3.0 ออก 1 ครั้ง เวอร์ชันถัดไปจะอัปเดตทับได้ทันที)
 
-          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับเวอร์ชันเดิมได้ทันที ข้อมูลเดิมไม่หาย)
+          ### ดาวน์โหลดและติดตั้งบน Android
           - **มือถือ Android 64-bit (แนะนำ):** \`MoneyTrack-${RELEASE_TAG}-arm64-v8a.apk\`
           - **มือถือ Android รุ่นเก่า 32-bit:** \`MoneyTrack-${RELEASE_TAG}-armeabi-v7a.apk\`"
 
@@ -76,6 +96,6 @@ jobs:
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             gh release create "$RELEASE_TAG" release-apks/*.apk \
-              --title "Money Track $RELEASE_TAG — Android APK" \
+              --title "Money Track $RELEASE_TAG — MeowJot Premium Edition" \
               --notes "$NOTES"
           fi

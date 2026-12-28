@@ -35,8 +35,8 @@ class SeedData {
       nameTh: 'กสิกรไทย (K PLUS)',
       nameEn: 'Kasikornbank (K PLUS)',
       colorValue: 0xFF138F2D,
-      folderHints: ['k plus', 'kplus', 'kbank', 'make'],
-      ocrKeywords: ['k plus', 'k+', 'kasikorn', 'kbank', 'make by kbank'],
+      folderHints: ['k plus', 'kplus', 'kbank', 'make', 'กสิกร'],
+      ocrKeywords: ['k plus', 'k+', 'kasikorn', 'kbank', 'make by kbank', 'กสิกรไทย'],
     ),
     ThaiBankInfo(
       code: '014',
@@ -44,8 +44,8 @@ class SeedData {
       nameTh: 'ไทยพาณิชย์ (SCB EASY)',
       nameEn: 'SCB EASY',
       colorValue: 0xFF4E2A84,
-      folderHints: ['scb', 'scbeasy', 'scb easy'],
-      ocrKeywords: ['scb', 'siam commercial', 'scb easy'],
+      folderHints: ['scb', 'scbeasy', 'scb easy', 'ไทยพาณิชย์'],
+      ocrKeywords: ['scb', 'siam commercial', 'scb easy', 'ไทยพาณิชย์'],
     ),
     ThaiBankInfo(
       code: '006',
@@ -53,8 +53,8 @@ class SeedData {
       nameTh: 'กรุงไทย (Krungthai NEXT)',
       nameEn: 'Krungthai NEXT',
       colorValue: 0xFF00A5E5,
-      folderHints: ['krungthai', 'ktb', 'next', 'paotang'],
-      ocrKeywords: ['krungthai', 'ktb', 'krungthai next', 'paotang'],
+      folderHints: ['krungthai', 'ktb', 'next', 'paotang', 'กรุงไทย', 'เป๋าตัง'],
+      ocrKeywords: ['krungthai', 'ktb', 'krungthai next', 'paotang', 'กรุงไทย', 'เป๋าตัง'],
     ),
     ThaiBankInfo(
       code: '002',
@@ -62,17 +62,17 @@ class SeedData {
       nameTh: 'กรุงเทพ (Bangkok Bank)',
       nameEn: 'Bangkok Bank',
       colorValue: 0xFF1E4598,
-      folderHints: ['bangkok bank', 'bangkokbank', 'bbl', 'bualuang'],
-      ocrKeywords: ['bangkok bank', 'bualuang', 'bbl'],
+      folderHints: ['bangkok bank', 'bangkokbank', 'bbl', 'bualuang', 'กรุงเทพ'],
+      ocrKeywords: ['bangkok bank', 'bualuang', 'bbl', 'ธนาคารกรุงเทพ'],
     ),
     ThaiBankInfo(
       code: '025',
       shortName: 'BAY',
-      nameTh: 'กรุงศรี (KMA)',
-      nameEn: 'Krungsri (KMA)',
+      nameTh: 'กรุงศรี (KMA / Kept)',
+      nameEn: 'Krungsri (KMA / Kept)',
       colorValue: 0xFFF5B800,
-      folderHints: ['krungsri', 'kma', 'bay'],
-      ocrKeywords: ['krungsri', 'kma', 'ayudhya'],
+      folderHints: ['krungsri', 'kma', 'bay', 'kept', 'กรุงศรี'],
+      ocrKeywords: ['krungsri', 'kma', 'ayudhya', 'kept by krungsri', 'กรุงศรี'],
     ),
     ThaiBankInfo(
       code: '011',
@@ -80,8 +80,8 @@ class SeedData {
       nameTh: 'ทีทีบี (ttb touch)',
       nameEn: 'ttb touch',
       colorValue: 0xFF0050F0,
-      folderHints: ['ttb', 'ttb touch', 'tmb'],
-      ocrKeywords: ['ttb', 'ttb touch', 'tmbthanachart'],
+      folderHints: ['ttb', 'ttb touch', 'tmb', 'ทีทีบี'],
+      ocrKeywords: ['ttb', 'ttb touch', 'tmbthanachart', 'ทหารไทยธนชาต'],
     ),
     ThaiBankInfo(
       code: '030',
@@ -89,17 +89,17 @@ class SeedData {
       nameTh: 'ออมสิน (MyMo)',
       nameEn: 'GSB (MyMo)',
       colorValue: 0xFFEB198D,
-      folderHints: ['mymo', 'gsb'],
-      ocrKeywords: ['mymo', 'gsb', 'government savings'],
+      folderHints: ['mymo', 'gsb', 'ออมสิน'],
+      ocrKeywords: ['mymo', 'gsb', 'government savings', 'ออมสิน'],
     ),
     ThaiBankInfo(
       code: '069',
       shortName: 'KKP',
-      nameTh: 'เกียรตินาคินภัทร (KKP)',
-      nameEn: 'KKP Mobile',
+      nameTh: 'เกียรตินาคินภัทร (KKP / Dime!)',
+      nameEn: 'KKP / Dime!',
       colorValue: 0xFF5D4777,
-      folderHints: ['kkp', 'dime'],
-      ocrKeywords: ['kkp', 'kiatnakin', 'dime'],
+      folderHints: ['kkp', 'dime', 'เกียรตินาคิน'],
+      ocrKeywords: ['kkp', 'kiatnakin', 'dime!', 'dime', 'เกียรตินาคิน'],
     ),
     ThaiBankInfo(
       code: '024',
@@ -107,8 +107,8 @@ class SeedData {
       nameTh: 'ยูโอบี (UOB TMRW)',
       nameEn: 'UOB TMRW',
       colorValue: 0xFF0B3979,
-      folderHints: ['uob', 'tmrw'],
-      ocrKeywords: ['uob', 'tmrw'],
+      folderHints: ['uob', 'tmrw', 'ยูโอบี'],
+      ocrKeywords: ['uob', 'tmrw', 'ยูโอบี'],
     ),
     ThaiBankInfo(
       code: '022',
@@ -117,7 +117,7 @@ class SeedData {
       nameEn: 'CIMB Thai',
       colorValue: 0xFF7E0F14,
       folderHints: ['cimb'],
-      ocrKeywords: ['cimb'],
+      ocrKeywords: ['cimb', 'ซีไอเอ็มบี'],
     ),
     ThaiBankInfo(
       code: '034',
@@ -125,8 +125,44 @@ class SeedData {
       nameTh: 'ธ.ก.ส. (BAAC Mobile)',
       nameEn: 'BAAC Mobile',
       colorValue: 0xFF2B8C3E,
-      folderHints: ['baac', 'a-mobile'],
-      ocrKeywords: ['baac', 'a-mobile'],
+      folderHints: ['baac', 'a-mobile', 'ธ.ก.ส.'],
+      ocrKeywords: ['baac', 'a-mobile', 'ธ.ก.ส.'],
+    ),
+    ThaiBankInfo(
+      code: '033',
+      shortName: 'GHB',
+      nameTh: 'ธอส. (GHB ALL GEN)',
+      nameEn: 'GHB ALL GEN',
+      colorValue: 0xFFF37021,
+      folderHints: ['ghb', 'ghbank', 'all gen', 'ธอส'],
+      ocrKeywords: ['ghb', 'gh bank', 'all gen', 'อาคารสงเคราะห์', 'ธอส'],
+    ),
+    ThaiBankInfo(
+      code: '067',
+      shortName: 'TISCO',
+      nameTh: 'ทิสโก้ (TISCO My Wealth)',
+      nameEn: 'TISCO',
+      colorValue: 0xFF005DAA,
+      folderHints: ['tisco', 'ทิสโก้'],
+      ocrKeywords: ['tisco', 'ทิสโก้'],
+    ),
+    ThaiBankInfo(
+      code: '073',
+      shortName: 'LHB',
+      nameTh: 'แลนด์ แอนด์ เฮ้าส์ (LHB You)',
+      nameEn: 'LHB You',
+      colorValue: 0xFF006747,
+      folderHints: ['lhb', 'lh bank', 'lhbyou'],
+      ocrKeywords: ['lhb', 'lh bank', 'land and houses'],
+    ),
+    ThaiBankInfo(
+      code: '070',
+      shortName: 'ICBC',
+      nameTh: 'ไอซีบีซี (ICBC Thai)',
+      nameEn: 'ICBC Thai',
+      colorValue: 0xFFC8102E,
+      folderHints: ['icbc'],
+      ocrKeywords: ['icbc'],
     ),
     ThaiBankInfo(
       code: 'TMN',
@@ -134,8 +170,8 @@ class SeedData {
       nameTh: 'ทรูมันนี่ (TrueMoney)',
       nameEn: 'TrueMoney Wallet',
       colorValue: 0xFFFF6D00,
-      folderHints: ['truemoney', 'true money'],
-      ocrKeywords: ['truemoney', 'true money', 'ascend'],
+      folderHints: ['truemoney', 'true money', 'ทรูมันนี่'],
+      ocrKeywords: ['truemoney', 'true money', 'ascend', 'ทรูมันนี่'],
     ),
   ];
 
@@ -385,76 +421,129 @@ class SeedData {
     ),
   ];
 
-  static List<MerchantRuleModel> defaultMerchantRules() => const [
-    // Coffee & Cafe
-    MerchantRuleModel(id: 'mr_1', keyword: 'starbucks', categoryId: 'cat_coffee', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_2', keyword: 'amazon', categoryId: 'cat_coffee', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_3', keyword: 'inthanin', categoryId: 'cat_coffee', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_4', keyword: 'punthai', categoryId: 'cat_coffee', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_5', keyword: 'cafe', categoryId: 'cat_coffee', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_6', keyword: 'coffee', categoryId: 'cat_coffee', isBuiltIn: true),
+  static List<MerchantRuleModel> defaultMerchantRules() {
+    const raw = <String, List<String>>{
+      'cat_coffee': [
+        'starbucks', 'สตาร์บัคส์', 'cafe amazon', 'อเมซอน', 'amazon',
+        'inthanin', 'อินทนิล', 'punthai', 'พันธุ์ไทย', 'all cafe',
+        'cafe', 'คาเฟ่', 'coffee', 'กาแฟ', 'ชาไทย', 'ชานม', 'ไข่มุก',
+        'koi the', 'koithe', 'gaga', 'kamu', 'bearhouse', 'nose tea',
+        'karun', 'การัน', 'ชาตรามือ', 'chatramue', 'mixue', 'boost juice',
+        'after you', 'bakery', 'เบเกอรี่', 'ขนมปัง', 'เค้ก', 'โดนัท',
+        'dunkin', 'krispy kreme', 'tim hortons', 'pacamara', 'arabica',
+        'flash coffee', 'truecoffee', 'chateraise', 'mister donut',
+      ],
+      'cat_food': [
+        'lineman', 'line man', 'grabfood', 'foodpanda', 'robinhood',
+        'shopeefood', 'kfc', 'mcdonald', 'burger king', 'pizza', 'พิซซ่า',
+        'mk restaurant', 'เอ็มเค', 'sushiro', 'ซูชิ', 'sushi', 'suki',
+        'สุกี้', 'ตี๋น้อย', 'teenoi', 'ชาบู', 'shabu', 'หมูกระทะ',
+        'ปิ้งย่าง', 'bbq', 'บาร์บีคิว', 'bar b q', 'oishi', 'โออิชิ',
+        'yayoi', 'ยาโยอิ', 'fuji', 'ฟูจิ', 'swensen', 'สเวนเซ่น',
+        'dairy queen', 'bonchon', 'บอนชอน', 'sizzler', 'ซิซซ์เล่อร์',
+        'pepper lunch', 'chester', 'santafe', 'eat am are', 'ramen',
+        'ราเมน', 'ก๋วยเตี๋ยว', 'บะหมี่', 'ข้าว', 'อาหาร', 'ร้านอาหาร',
+        'ส้มตำ', 'ข้าวมันไก่', 'ข้าวหมูแดง', 'ตามสั่ง', 'ข้าวแกง',
+        'โจ๊ก', 'ขนมจีน', 'ก๋วยจั๊บ', 'ผัดไทย', 'กะเพรา', 'หมูปิ้ง',
+        'ไก่ทอด', 'ลูกชิ้น', 'ผลไม้', 'น้ำปั่น', 'ขนม', 'มื้อเช้า',
+        'มื้อเที่ยง', 'มื้อเย็น', 'ค่าข้าว', 'ค่าอาหาร', 'กินข้าว',
+        'food', 'kitchen', 'ครัว', 'bistro', 'grill', 'noodle',
+        'restaurant', 'steak', 'สเต็ก', 'buffet', 'บุฟเฟต์', 'เนื้อย่าง',
+      ],
+      'cat_groceries': [
+        '7-eleven', '7eleven', 'เซเว่น', 'cp all', 'ซีพี ออลล์',
+        'lotus', 'โลตัส', 'big c', 'บิ๊กซี', 'tops', 'ท็อปส์',
+        'makro', 'แม็คโคร', 'cj more', 'ซีเจ', 'maxvalu', 'villa market',
+        'gourmet market', 'foodland', 'ฟู้ดแลนด์', 'familymart',
+        'lawson', 'ลอว์สัน', 'supermarket', 'ซูเปอร์', 'ตลาดสด',
+        'ของใช้', 'ของสด', 'ซักรีด', 'ซักผ้า', 'otteri', 'อ๊อตเทริ',
+        'washxpress', 'don don donki', 'donki', 'ดองกิ',
+      ],
+      'cat_transport': [
+        'ptt', 'ปตท', 'or station', 'bangchak', 'บางจาก', 'shell',
+        'เชลล์', 'caltex', 'คาลเท็กซ์', 'esso', 'susco', 'pt station',
+        'น้ำมัน', 'เติมน้ำมัน', 'ชาร์จรถ', 'ev station', 'pea volta',
+        'elexa', 'bts', 'บีทีเอส', 'rabbit', 'mrt', 'เอ็มอาร์ที', 'bem',
+        'airport rail', 'grab', 'bolt', 'indrive', 'tada', 'taxi',
+        'แท็กซี่', 'วินมอเตอร์ไซค์', 'ทางด่วน', 'easy pass', 'm-pass',
+        'm-flow', 'ค่าจอดรถ', 'ที่จอดรถ', 'parking', 'ล้างรถ', 'car wash',
+        'คาร์แคร์', 'b-quik', 'บี-ควิก', 'cockpit', 'ซ่อมรถ', 'ค่ารถ',
+        'เดินทาง', 'ค่าน้ำมัน',
+      ],
+      'cat_shopping': [
+        'shopee', 'ช้อปปี้', 'lazada', 'ลาซาด้า', 'tiktok', 'uniqlo',
+        'ยูนิโคล่', 'h&m', 'zara', 'muji', 'มูจิ', 'central', 'เซ็นทรัล',
+        'robinson', 'the mall', 'เดอะมอลล์', 'siam paragon', 'emquartier',
+        'iconsiam', 'ikea', 'อิเกีย', 'homepro', 'โฮมโปร', 'thaiwatsadu',
+        'ไทวัสดุ', 'global house', 'index living', 'power buy',
+        'เพาเวอร์บาย', 'advice', 'jib', 'banana', 'studio7', 'istudio',
+        'b2s', 'นายอินทร์', 'se-ed', 'ซีเอ็ด', 'kinokuniya', 'mr.diy',
+        'moshi', 'miniso', 'daiso', 'eveandboy', 'sephora', 'beautrium',
+        'konvy', 'decathlon', 'supersports', 'nike', 'adidas', 'เสื้อผ้า',
+        'รองเท้า', 'กระเป๋า', 'เครื่องสำอาง', 'ของแต่งบ้าน', 'ช้อปปิ้ง',
+      ],
+      'cat_bills': [
+        'mea', 'การไฟฟ้านครหลวง', 'pea', 'การไฟฟ้าส่วนภูมิภาค', 'ค่าไฟ',
+        'ไฟฟ้า', 'mwa', 'การประปานครหลวง', 'pwa', 'การประปาส่วนภูมิภาค',
+        'ค่าน้ำ', 'ประปา', 'ais', 'เอไอเอส', 'true', 'ทรู', 'dtac',
+        'ดีแทค', '3bb', 'nt broadband', 'ค่าเน็ต', 'ค่าโทรศัพท์',
+        'ค่ามือถือ', 'อินเทอร์เน็ต', 'บัตรเครดิต', 'credit card', 'ktc',
+        'krungsri card', 'first choice', 'aeon', 'อิออน', 'ประกัน',
+        'insurance', 'aia', 'เอไอเอ', 'fwd', 'เมืองไทยประกัน', 'ไทยประกัน',
+        'กรุงเทพประกัน', 'วิริยะ', 'ภาษี', 'สรรพากร', 'ค่างวด', 'ค่าผ่อน',
+      ],
+      'cat_housing': [
+        'ค่าเช่า', 'เช่าบ้าน', 'เช่าห้อง', 'หอพัก', 'อพาร์ทเม้นท์',
+        'คอนโด', 'นิติบุคคล', 'ค่าส่วนกลาง', 'ส่วนกลาง', 'ค่าห้อง',
+        'แม่บ้าน', 'ล้างแอร์', 'ช่างแอร์', 'ซ่อมบ้าน', 'rent', 'condo',
+        'residence', 'juristic',
+      ],
+      'cat_health': [
+        'hospital', 'โรงพยาบาล', 'รพ.', 'clinic', 'คลินิก', 'ทันตกรรม',
+        'ทำฟัน', 'dental', 'pharmacy', 'ร้านยา', 'ขายยา', 'เภสัช',
+        'fascino', 'ฟาสซิโน', 'watsons', 'วัตสัน', 'boots', 'บู๊ทส์',
+        'lab pharmacy', 'หาหมอ', 'ตรวจสุขภาพ', 'ฟิตเนส', 'fitness',
+        'jetts', 'virgin active', 'นวด', 'สปา', 'spa', 'ตัดผม', 'ทำผม',
+        'salon', 'barber',
+      ],
+      'cat_entertainment': [
+        'netflix', 'spotify', 'youtube', 'apple', 'icloud', 'google one',
+        'google play', 'chatgpt', 'openai', 'claude', 'disney', 'viu',
+        'iqiyi', 'wetv', 'prime video', 'major cineplex', 'เมเจอร์',
+        'sf cinema', 'เอสเอฟ', 'ตั๋วหนัง', 'ดูหนัง', 'steam',
+        'playstation', 'nintendo', 'roblox', 'garena', 'valorant',
+        'คอนเสิร์ต', 'thaiticketmajor', 'eventpop', 'allticket',
+        'คาราโอเกะ', 'บอร์ดเกม',
+      ],
+      'cat_travel': [
+        'agoda', 'อโกด้า', 'booking.com', 'airbnb', 'traveloka',
+        'trip.com', 'klook', 'airasia', 'แอร์เอเชีย', 'nok air', 'นกแอร์',
+        'thai lion', 'vietjet', 'bangkok airways', 'thai airways',
+        'การบินไทย', 'hotel', 'โรงแรม', 'รีสอร์ท', 'resort', 'ที่พัก',
+        'ตั๋วเครื่องบิน', 'รถไฟ', 'บขส', 'นครชัยแอร์',
+      ],
+      'cat_family': [
+        'ค่าขนม', 'ให้แม่', 'ให้พ่อ', 'ครอบครัว', 'คืนเงิน', 'หารค่า',
+        'แชร์ค่า', 'ทำบุญ', 'บริจาค', 'มูลนิธิ', 'ใส่ซอง',
+      ],
+    };
 
-    // Food & Delivery
-    MerchantRuleModel(id: 'mr_7', keyword: 'lineman', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_8', keyword: 'line man', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_9', keyword: 'grabfood', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_10', keyword: 'foodpanda', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_11', keyword: 'kfc', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_12', keyword: 'mcdonald', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_13', keyword: 'mk restaurant', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_14', keyword: 'sushiro', categoryId: 'cat_food', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_15', keyword: 'suki', categoryId: 'cat_food', isBuiltIn: true),
-
-    // Groceries & Convenience
-    MerchantRuleModel(id: 'mr_16', keyword: '7-eleven', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_17', keyword: 'cp all', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_18', keyword: 'lotus', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_19', keyword: 'big c', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_20', keyword: 'tops', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_21', keyword: 'makro', categoryId: 'cat_groceries', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_22', keyword: 'cj more', categoryId: 'cat_groceries', isBuiltIn: true),
-
-    // Transport & Fuel
-    MerchantRuleModel(id: 'mr_23', keyword: 'ptt', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_24', keyword: 'bangchak', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_25', keyword: 'shell', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_26', keyword: 'bts', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_27', keyword: 'mrt', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_28', keyword: 'grab', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_29', keyword: 'bolt', categoryId: 'cat_transport', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_30', keyword: 'easy pass', categoryId: 'cat_transport', isBuiltIn: true),
-
-    // Shopping
-    MerchantRuleModel(id: 'mr_31', keyword: 'shopee', categoryId: 'cat_shopping', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_32', keyword: 'lazada', categoryId: 'cat_shopping', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_33', keyword: 'uniqlo', categoryId: 'cat_shopping', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_34', keyword: 'central', categoryId: 'cat_shopping', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_35', keyword: 'tiktok', categoryId: 'cat_shopping', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_36', keyword: 'ikea', categoryId: 'cat_shopping', isBuiltIn: true),
-
-    // Bills & Utilities
-    MerchantRuleModel(id: 'mr_37', keyword: 'mea', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_38', keyword: 'pea', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_39', keyword: 'mwa', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_40', keyword: 'ais', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_41', keyword: 'true', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_42', keyword: 'dtac', categoryId: 'cat_bills', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_43', keyword: '3bb', categoryId: 'cat_bills', isBuiltIn: true),
-
-    // Entertainment & Subscriptions
-    MerchantRuleModel(id: 'mr_44', keyword: 'netflix', categoryId: 'cat_entertainment', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_45', keyword: 'spotify', categoryId: 'cat_entertainment', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_46', keyword: 'youtube', categoryId: 'cat_entertainment', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_47', keyword: 'apple', categoryId: 'cat_entertainment', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_48', keyword: 'major cineplex', categoryId: 'cat_entertainment', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_49', keyword: 'sf cinema', categoryId: 'cat_entertainment', isBuiltIn: true),
-
-    // Health
-    MerchantRuleModel(id: 'mr_50', keyword: 'hospital', categoryId: 'cat_health', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_51', keyword: 'watsons', categoryId: 'cat_health', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_52', keyword: 'boots', categoryId: 'cat_health', isBuiltIn: true),
-    MerchantRuleModel(id: 'mr_53', keyword: 'clinic', categoryId: 'cat_health', isBuiltIn: true),
-  ];
+    final rules = <MerchantRuleModel>[];
+    int idx = 1;
+    for (final entry in raw.entries) {
+      for (final kw in entry.value) {
+        rules.add(
+          MerchantRuleModel(
+            id: 'mr_${idx++}',
+            keyword: kw,
+            categoryId: entry.key,
+            isBuiltIn: true,
+          ),
+        );
+      }
+    }
+    return rules;
+  }
 
   static ({
     List<TransactionModel> transactions,

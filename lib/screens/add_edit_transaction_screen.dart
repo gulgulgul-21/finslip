@@ -50,6 +50,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   final _amountCtrl = TextEditingController();
   final _sourceOrMerchantCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+  final _tagsCtrl = TextEditingController();
   final _picker = ImagePicker();
   final _uuid = const Uuid();
 
@@ -62,6 +63,8 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   String? _bankName;
   bool _isAutoDetected = false;
   bool _isScanningImage = false;
+  bool _learnMerchantRule = true;
+  bool _applyRuleToPast = false;
 
   @override
   void initState() {
@@ -75,11 +78,13 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       _dateTime = ex.dateTime;
       _sourceOrMerchantCtrl.text = ex.merchantName ?? '';
       _noteCtrl.text = ex.note;
+      _tagsCtrl.text = ex.tags;
       _slipImagePath = ex.slipImagePath;
       _slipRefId = ex.slipRefId;
       _bankCode = ex.bankCode;
       _bankName = ex.bankName;
       _isAutoDetected = ex.isAutoDetected;
+      _learnMerchantRule = ex.isAutoDetected;
     } else {
       _type = widget.initialType;
       _dateTime = DateTime.now();
@@ -100,6 +105,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     _amountCtrl.dispose();
     _sourceOrMerchantCtrl.dispose();
     _noteCtrl.dispose();
+    _tagsCtrl.dispose();
     super.dispose();
   }
 
@@ -218,6 +224,10 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     final defaultAccId = widget.existing?.accountId ??
         (provider.accounts.isNotEmpty ? provider.accounts.first.id : 'acc_default');
 
+    final normalizedTags = AppProvider.encodeTags(
+      AppProvider.parseTags(_tagsCtrl.text),
+    );
+
     final tx = TransactionModel(
       id: widget.existing?.id ?? _uuid.v4(),
       type: _type,
@@ -235,11 +245,34 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
       bankCode: _bankCode,
       bankName: _bankName,
       isAutoDetected: _isAutoDetected,
+      tags: normalizedTags,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
-    await provider.saveTransaction(tx);
-    if (mounted) Navigator.pop(context, true);
+    final updatedPast = await provider.saveTransactionWithLearning(
+      tx,
+      learnRule: _learnMerchantRule &&
+          _type != TransactionType.income &&
+          (tx.merchantName?.trim().length ?? 0) >= 2,
+      applyToPast: _applyRuleToPast &&
+          _type != TransactionType.income &&
+          (tx.merchantName?.trim().length ?? 0) >= 2,
+    );
+    if (mounted) {
+      if (updatedPast > 1) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'อัปเดตและจำกฎร้านนี้ให้รายการอื่นอีก ${updatedPast - 1} รายการแล้ว',
+                'Learned rule & updated ${updatedPast - 1} past transaction(s)',
+              ),
+            ),
+          ),
+        );
+      }
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -643,6 +676,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
             const SizedBox(height: 14),
             TextField(
               controller: _sourceOrMerchantCtrl,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: _type == TransactionType.transfer
                     ? s.t('รายละเอียดการโอน (เช่น โอนออมเงิน / ย้ายบัญชี)',
@@ -669,6 +703,124 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
               prefixIcon: const Icon(Icons.notes_rounded, size: 20),
             ),
           ),
+
+          const SizedBox(height: 12),
+
+          // #Hashtags (MeowJot Premium Feature)
+          TextField(
+            controller: _tagsCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: s.t(
+                'แท็ก #Hashtag (เช่น #ทริปญี่ปุ่น #เบิกบริษัท)',
+                '#Tags (e.g. #JapanTrip #Reimburse)',
+              ),
+              prefixIcon: const Icon(Icons.tag_rounded, size: 20),
+            ),
+          ),
+          if (provider.allUsedTags.isNotEmpty ||
+              provider.isThai) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: {
+                ...provider.allUsedTags,
+                if (provider.isThai) ...['เบิกบริษัท', 'ทริปเที่ยว', 'จำเป็น', 'ของขวัญ'],
+                if (!provider.isThai) ...['Reimburse', 'Travel', 'Essential', 'Gift'],
+              }.take(8).map((tag) {
+                final activeTags = AppProvider.parseTags(_tagsCtrl.text);
+                final isSelected = activeTags.contains(tag);
+                return FilterChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('#$tag', style: const TextStyle(fontSize: 11.5)),
+                  selected: isSelected,
+                  onSelected: (sel) {
+                    final next = List<String>.from(activeTags);
+                    if (sel) {
+                      if (!next.contains(tag)) next.add(tag);
+                    } else {
+                      next.remove(tag);
+                    }
+                    setState(() {
+                      _tagsCtrl.text = AppProvider.encodeTags(next);
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+
+          // Smart Batch Learning ("จำร้านนี้ตลอดไป" + "อัปเดตรายการเก่าด้วย")
+          if (_type != TransactionType.income &&
+              _sourceOrMerchantCtrl.text.trim().length >= 2) ...[
+            const SizedBox(height: 14),
+            Builder(
+              builder: (_) {
+                final otherCount = provider.countOtherTransactionsWithMerchant(
+                  _sourceOrMerchantCtrl.text.trim(),
+                  widget.existing?.id,
+                );
+                return Card(
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        dense: true,
+                        secondary:
+                            const Icon(Icons.auto_fix_high_rounded, size: 20),
+                        title: Text(
+                          _type == TransactionType.transfer
+                              ? s.t(
+                                  'จำชื่อนี้เป็นบัญชีตัวเองตลอดไป',
+                                  'Remember as my own account',
+                                )
+                              : s.t(
+                                  'จำหมวดหมู่ให้ร้านนี้ตลอดไป',
+                                  'Always use this category for this merchant',
+                                ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          s.t(
+                            'สลิปถัดไปจาก "${_sourceOrMerchantCtrl.text.trim()}" จะจัดให้อัตโนมัติ',
+                            'Future slips from "${_sourceOrMerchantCtrl.text.trim()}" will auto-match',
+                          ),
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        value: _learnMerchantRule,
+                        onChanged: (v) =>
+                            setState(() => _learnMerchantRule = v),
+                      ),
+                      if (otherCount > 0) ...[
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          dense: true,
+                          secondary:
+                              const Icon(Icons.update_rounded, size: 20),
+                          title: Text(
+                            s.t(
+                              'อัปเดตรายการเก่าจากร้านนี้ด้วย ($otherCount รายการ)',
+                              'Also update $otherCount past transaction(s)',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          value: _applyRuleToPast,
+                          onChanged: (v) =>
+                              setState(() => _applyRuleToPast = v),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
       bottomNavigationBar: SafeArea(

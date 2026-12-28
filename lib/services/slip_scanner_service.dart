@@ -13,6 +13,7 @@ import '../data/seed_data.dart';
 import '../models/account_model.dart';
 import '../models/merchant_rule_model.dart';
 import '../models/pending_slip_model.dart';
+import 'thai_ocr_service.dart';
 import 'thai_slip_parser.dart';
 
 class DeviceAlbumInfo {
@@ -34,8 +35,10 @@ class DeviceScanSummary {
   final List<String> albumNames;
   final int imagesChecked;
   final int slipsFound;
+  final int autoLoggedCount;
   final int qrDecodedCount;
   final int ocrNonEmptyCount;
+  final int thaiOcrCount;
   final int skippedAlreadyScanned;
   final bool permissionDenied;
   final bool permissionLimited;
@@ -48,8 +51,10 @@ class DeviceScanSummary {
     this.albumNames = const [],
     required this.imagesChecked,
     required this.slipsFound,
+    this.autoLoggedCount = 0,
     this.qrDecodedCount = 0,
     this.ocrNonEmptyCount = 0,
+    this.thaiOcrCount = 0,
     required this.skippedAlreadyScanned,
     required this.permissionDenied,
     this.permissionLimited = false,
@@ -57,6 +62,25 @@ class DeviceScanSummary {
     this.lastError,
     required this.detectedSlips,
   });
+
+  DeviceScanSummary copyWith({int? autoLoggedCount}) {
+    return DeviceScanSummary(
+      albumsFound: albumsFound,
+      albumNames: albumNames,
+      imagesChecked: imagesChecked,
+      slipsFound: slipsFound,
+      autoLoggedCount: autoLoggedCount ?? this.autoLoggedCount,
+      qrDecodedCount: qrDecodedCount,
+      ocrNonEmptyCount: ocrNonEmptyCount,
+      thaiOcrCount: thaiOcrCount,
+      skippedAlreadyScanned: skippedAlreadyScanned,
+      permissionDenied: permissionDenied,
+      permissionLimited: permissionLimited,
+      permissionStateLabel: permissionStateLabel,
+      lastError: lastError,
+      detectedSlips: detectedSlips,
+    );
+  }
 }
 
 /// 100% Offline On-Device Slip Scanner Service.
@@ -231,6 +255,7 @@ class SlipScannerService {
       int skipped = 0;
       int qrDecoded = 0;
       int ocrNonEmpty = 0;
+      int thaiOcrUsed = 0;
       String? lastError;
       final foundSlips = <PendingSlipModel>[];
 
@@ -277,12 +302,17 @@ class SlipScannerService {
           }
           if (analysis.qrFound) qrDecoded++;
           if (analysis.ocrNonEmpty) ocrNonEmpty++;
+          if (analysis.thaiOcrUsed) thaiOcrUsed++;
 
           final parsed = analysis.parsed;
           if (parsed != null && parsed.isLikelySlip) {
             final persistedPath = await _persistSlipCopy(file);
             final isDup = parsed.slipRefId != null &&
                 await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
+
+            final cleanReason = parsed.memo != null && parsed.memo!.isNotEmpty
+                ? '${parsed.memo!} • ${parsed.classificationReason}'
+                : parsed.classificationReason;
 
             final slip = PendingSlipModel(
               id: _uuid.v4(),
@@ -293,12 +323,12 @@ class SlipScannerService {
               suggestedCategoryId: parsed.suggestedCategoryId,
               suggestedAccountId: parsed.suggestedAccountId,
               suggestedToAccountId: parsed.suggestedToAccountId,
-              classificationReason: parsed.classificationReason,
+              classificationReason: cleanReason,
               transactionDate: parsed.transactionDate,
               bankCode: parsed.bankCode,
               bankName: parsed.bankName,
               slipRefId: parsed.slipRefId,
-              merchantOrRecipient: parsed.merchantOrRecipient,
+              merchantOrRecipient: parsed.merchantOrRecipient ?? parsed.memo,
               rawOcrText: parsed.rawOcrText,
               rawQrPayload: parsed.rawQrPayload,
               confidence: parsed.confidence,
@@ -325,6 +355,7 @@ class SlipScannerService {
         slipsFound: foundSlips.length,
         qrDecodedCount: qrDecoded,
         ocrNonEmptyCount: ocrNonEmpty,
+        thaiOcrCount: thaiOcrUsed,
         skippedAlreadyScanned: skipped,
         permissionDenied: false,
         permissionLimited: isLimited,
@@ -371,6 +402,7 @@ class SlipScannerService {
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
         ownAccountLast4: ownAccountLast4,
+        forceThaiOcr: forceAccept,
       );
 
       final parsed = analysis.parsed;
@@ -381,6 +413,10 @@ class SlipScannerService {
       final isDup = parsed.slipRefId != null &&
           await _db.hasTransactionWithSlipRef(parsed.slipRefId!);
 
+      final cleanReason = parsed.memo != null && parsed.memo!.isNotEmpty
+          ? '${parsed.memo!} • ${parsed.classificationReason}'
+          : parsed.classificationReason;
+
       return PendingSlipModel(
         id: _uuid.v4(),
         imagePath: persistedPath,
@@ -389,12 +425,12 @@ class SlipScannerService {
         suggestedCategoryId: parsed.suggestedCategoryId,
         suggestedAccountId: parsed.suggestedAccountId,
         suggestedToAccountId: parsed.suggestedToAccountId,
-        classificationReason: parsed.classificationReason,
+        classificationReason: cleanReason,
         transactionDate: parsed.transactionDate,
         bankCode: parsed.bankCode,
         bankName: parsed.bankName,
         slipRefId: parsed.slipRefId,
-        merchantOrRecipient: parsed.merchantOrRecipient,
+        merchantOrRecipient: parsed.merchantOrRecipient ?? parsed.memo,
         rawOcrText: parsed.rawOcrText,
         rawQrPayload: parsed.rawQrPayload,
         confidence: parsed.confidence,
@@ -423,6 +459,7 @@ class SlipScannerService {
         ParsedSlipData? parsed,
         bool qrFound,
         bool ocrNonEmpty,
+        bool thaiOcrUsed,
         String? error,
       })> _analyzeImageFile({
     required File file,
@@ -436,11 +473,12 @@ class SlipScannerService {
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
     List<String> ownAccountLast4 = const [],
+    bool forceThaiOcr = false,
   }) async {
     try {
       final inputImage = InputImage.fromFilePath(file.path);
 
-      // Step 1: Run full-image Barcode QR & OCR in parallel
+      // Stage 1: Fast full-image Barcode QR & ML Kit Latin OCR in parallel
       final results = await Future.wait([
         barcodeScanner.processImage(inputImage),
         textRecognizer.processImage(inputImage),
@@ -455,7 +493,7 @@ class SlipScannerService {
             (b.rawValue ?? b.displayValue)!,
       };
 
-      // Step 2: QR Crop Booster!
+      // Stage 1b: QR Crop Booster for small MiniQRs in bottom-right corner
       if (qrPayloads.isEmpty && recognizedText.text.trim().length >= 4) {
         final croppedQrs = await _scanCroppedMiniQrRegions(
           file: file,
@@ -464,7 +502,7 @@ class SlipScannerService {
         qrPayloads.addAll(croppedQrs);
       }
 
-      final parsed = ThaiSlipParser.parse(
+      var parsed = ThaiSlipParser.parse(
         ocrText: recognizedText.text,
         qrPayloads: qrPayloads.toList(),
         albumName: albumName,
@@ -477,10 +515,35 @@ class SlipScannerService {
         ownAccountLast4: ownAccountLast4,
       );
 
+      // Stage 2: Offline Thai OCR (Tesseract 5.5 tha+eng) ONLY on detected bank slips!
+      // Reads real Thai sender/receiver/merchant names & Thai memos without slowing down
+      // scanning of non-slip personal photos.
+      bool thaiOcrUsed = false;
+      if (parsed.isLikelySlip || forceThaiOcr) {
+        final thaiText = await ThaiOcrService.recognizeText(file.path);
+        if (thaiText != null && thaiText.trim().isNotEmpty) {
+          thaiOcrUsed = true;
+          parsed = ThaiSlipParser.parse(
+            ocrText: recognizedText.text,
+            thaiOcrText: thaiText,
+            qrPayloads: qrPayloads.toList(),
+            albumName: albumName,
+            fallbackDate: fallbackDate,
+            imageWidth: imageWidth,
+            imageHeight: imageHeight,
+            merchantRules: merchantRules,
+            accounts: accounts,
+            ownerNameKeywords: ownerNameKeywords,
+            ownAccountLast4: ownAccountLast4,
+          );
+        }
+      }
+
       return (
         parsed: parsed,
         qrFound: qrPayloads.isNotEmpty,
-        ocrNonEmpty: recognizedText.text.trim().isNotEmpty,
+        ocrNonEmpty: recognizedText.text.trim().isNotEmpty || thaiOcrUsed,
+        thaiOcrUsed: thaiOcrUsed,
         error: null,
       );
     } catch (e) {
@@ -488,6 +551,7 @@ class SlipScannerService {
         parsed: null,
         qrFound: false,
         ocrNonEmpty: false,
+        thaiOcrUsed: false,
         error: e.toString(),
       );
     }

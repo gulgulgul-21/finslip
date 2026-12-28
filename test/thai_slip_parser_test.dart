@@ -184,7 +184,7 @@ xxx-x-x5678-x
       expect(parsed.classificationReason, contains('โอนระหว่างบัญชีตัวเอง'));
     });
 
-    test('classifies slip as Transfer when recipient matches configured owner name',
+    test('classifies slip as Transfer when sender & receiver match automatically or via owner name',
         () {
       const ocr = '''
 SCB EASY
@@ -202,7 +202,99 @@ Fee 0.00 THB
       );
 
       expect(parsed.suggestedType, TransactionType.transfer);
-      expect(parsed.classificationReason, contains('เจ้าของบัญชี'));
+      expect(parsed.classificationReason, contains('โอนบัญชีตัวเอง'));
+    });
+
+    test('zero-config auto-detects Thai self-transfer when sender and receiver Thai names match',
+        () {
+      const latinOcr = '''
+K+
+25 69 19:37
+xxx-x-x1111-x
+xxx-x-x2222-x
+1,000.00
+0.00
+016359193706BOR03725
+''';
+      const thaiOcr = '''
+โอนเงินสำเร็จ
+25 ธ.ค. 69 19:37 น.
+นาย กิตติศักดิ์ วงศ์ดี
+ธ.กสิกรไทย
+xxx-x-x1111-x
+นาย กิตติศักดิ์ ว.
+ธ.กรุงเทพ
+xxx-x-x2222-x
+จำนวนเงิน 1,000.00 บาท
+ค่าธรรมเนียม 0.00 บาท
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: latinOcr,
+        thaiOcrText: thaiOcr,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+        // Notice: ZERO ownerNameKeywords and ZERO ownAccountLast4 configured!
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.amount, closeTo(1000.00, 0.001));
+      expect(parsed.suggestedType, TransactionType.transfer);
+      expect(parsed.classificationReason, contains('ชื่อผู้โอน-ผู้รับตรงกัน'));
+    });
+
+    test('uses Thai OCR merchant & memo to auto-categorize and strips Latin gibberish',
+        () {
+      const latinOcr = '''
+Bangkok Bank
+To: SUNAisnşvnw
+130.00 THB
+0.00 THB
+xxx-x-x1234-x
+xxx-x-x9999-x
+''';
+      const thaiOcr = '''
+ธนาคารกรุงเทพ
+โอนเงินสำเร็จ
+นาย กิตติศักดิ์ วงศ์ดี
+xxx-x-x1234-x
+ร้านก๋วยเตี๋ยวเรือป้าแดง
+xxx-x-x9999-x
+จำนวนเงิน 130.00 บาท
+ค่าธรรมเนียม 0.00 บาท
+บันทึกช่วยจำ: ค่าข้าวเที่ยง
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: latinOcr,
+        thaiOcrText: thaiOcr,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.suggestedType, TransactionType.expense);
+      expect(parsed.suggestedCategoryId, 'cat_food');
+      expect(parsed.merchantOrRecipient, 'ร้านก๋วยเตี๋ยวเรือป้าแดง');
+      expect(parsed.memo, 'ค่าข้าวเที่ยง');
+    });
+
+    test('rejects garbled Latin-on-Thai OCR artifacts when Thai OCR is unavailable',
+        () {
+      const latinOnlyGibberish = '''
+Bangkok Bank
+To: SUNAisnşvnw
+13,000.00 THB
+0.00 THB
+xxx-x-x1234-x
+xxx-x-x9999-x
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: latinOnlyGibberish,
+        merchantRules: defaultRules,
+        accounts: defaultAccounts,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.merchantOrRecipient, isNull);
     });
 
     test('classifies TrueMoney Wallet Top-Up as Transfer to TrueMoney wallet', () {

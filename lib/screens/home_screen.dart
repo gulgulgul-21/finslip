@@ -66,19 +66,19 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    s.formatMonthYear(provider.selectedMonth),
+                    provider.formatCycleLabel(provider.selectedMonth),
                     style: TextStyle(fontSize: 12.5, color: secondaryText),
                   ),
                 ],
               ),
               const Spacer(),
               IconButton(
-                tooltip: s.t('เดือนก่อนหน้า', 'Previous Month'),
+                tooltip: s.t('รอบเดือนก่อนหน้า', 'Previous Period'),
                 onPressed: () => provider.changeMonth(-1),
                 icon: const Icon(Icons.chevron_left_rounded, size: 22),
               ),
               IconButton(
-                tooltip: s.t('เดือนถัดไป', 'Next Month'),
+                tooltip: s.t('รอบเดือนถัดไป', 'Next Period'),
                 onPressed: () => provider.changeMonth(1),
                 icon: const Icon(Icons.chevron_right_rounded, size: 22),
               ),
@@ -186,91 +186,134 @@ class HomeScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // Clean Monochrome Auto Slip Scanner Banner
-          InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SlipInboxScreen()),
+          // MeowJot-style Zero-Friction Auto-Sync Status Pill
+          Builder(
+            builder: (_) {
+              final sum = provider.lastScanSummary;
+              final autoLogged = sum?.autoLoggedCount ?? 0;
+              final pendingCount = provider.pendingSlips.length;
+
+              String title;
+              String subtitle;
+              IconData icon = Icons.auto_awesome_rounded;
+              Color iconColor = theme.colorScheme.onSurface;
+
+              if (provider.isScanningSlips) {
+                title = s.t(
+                  'กำลังอ่านสลิปและจดให้อัตโนมัติ...',
+                  'Auto-syncing bank slips...',
+                );
+                subtitle = provider.scanProgressTotal > 0
+                    ? '${provider.scanProgressChecked}/${provider.scanProgressTotal} • Offline Thai OCR + MiniQR'
+                    : s.t('กำลังตรวจโฟลเดอร์ธนาคาร', 'Checking bank folders');
+              } else if (pendingCount > 0) {
+                title = s.t(
+                  'มีสลิป $pendingCount รายการรอตรวจเพิ่มเติม',
+                  '$pendingCount Slip(s) Need Review',
+                );
+                subtitle = s.t(
+                  'แตะเพื่อตรวจสอบหรือยืนยันทั้งหมด',
+                  'Tap to review or approve all',
+                );
+                icon = Icons.qr_code_scanner_rounded;
+              } else if (autoLogged > 0) {
+                title = s.t(
+                  'จดสลิปอัตโนมัติแล้ว +$autoLogged รายการ',
+                  'Auto-logged +$autoLogged new slip(s)',
+                );
+                subtitle = s.t(
+                  'อ่านชื่อไทย • แยกโอนตัวเอง • จัดหมวดหมู่ให้เรียบร้อย',
+                  'Thai OCR • Auto transfer & category detection',
+                );
+                icon = Icons.check_circle_rounded;
+                iconColor = AppColors.income;
+              } else {
+                title = s.t(
+                  'ระบบจดสลิปอัตโนมัติพร้อมทำงาน',
+                  'Auto Slip Sync Active',
+                );
+                subtitle = s.t(
+                  'Offline Thai OCR + MiniQR • ลากลงหรือแตะเพื่อซิงค์ใหม่',
+                  'Offline Thai OCR + MiniQR • Pull or tap to sync',
+                );
+              }
+
+              return InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SlipInboxScreen()),
+                  );
+                },
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color:
+                        isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: pendingCount > 0
+                          ? theme.colorScheme.primary
+                          : borderColor,
+                      width: pendingCount > 0 ? 1.4 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: subtleSurface,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: provider.isScanningSlips
+                            ? const Padding(
+                                padding: EdgeInsets.all(11),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(icon, color: iconColor, size: 21),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              style:
+                                  TextStyle(fontSize: 12, color: secondaryText),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: s.t('ซิงค์สลิปเดี๋ยวนี้', 'Sync Now'),
+                        onPressed: provider.isScanningSlips
+                            ? null
+                            : () => provider.scanDeviceForSlips(),
+                        icon: Icon(
+                          Icons.sync_rounded,
+                          size: 20,
+                          color: secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               );
             },
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: provider.pendingSlips.isNotEmpty
-                      ? theme.colorScheme.primary
-                      : borderColor,
-                  width: provider.pendingSlips.isNotEmpty ? 1.4 : 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: subtleSurface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: provider.isScanningSlips
-                        ? const Padding(
-                            padding: EdgeInsets.all(11),
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            Icons.qr_code_scanner_rounded,
-                            color: theme.colorScheme.onSurface,
-                            size: 21,
-                          ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          provider.pendingSlips.isNotEmpty
-                              ? s.t(
-                                  'พบสลิปใหม่ ${provider.pendingSlips.length} รายการรอตรวจสอบ',
-                                  '${provider.pendingSlips.length} Auto-Detected Slip(s)',
-                                )
-                              : s.t(
-                                  'สแกนสลิปธนาคารในเครื่องอัตโนมัติ',
-                                  'Auto-Scan Device Bank Slips',
-                                ),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          provider.pendingSlips.isNotEmpty
-                              ? s.t(
-                                  'แตะเพื่อตรวจสอบและยืนยันบันทึก',
-                                  'Tap to review and approve',
-                                )
-                              : s.t(
-                                  'Offline OCR + MiniQR • ข้อมูลอยู่ในเครื่อง 100%',
-                                  'Offline OCR + MiniQR • 100% On-Device',
-                                ),
-                          style: TextStyle(fontSize: 12, color: secondaryText),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 14,
-                    color: secondaryText,
-                  ),
-                ],
-              ),
-            ),
           ),
 
           // Monthly Budget Snapshot

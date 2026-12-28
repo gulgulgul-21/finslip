@@ -26,7 +26,9 @@ class ParsedSlipData {
   final String? bankCode;
   final String? bankName;
   final String? slipRefId;
+  final String? senderName;
   final String? merchantOrRecipient;
+  final String? memo;
   final TransactionType suggestedType;
   final String suggestedCategoryId;
   final String suggestedAccountId;
@@ -43,7 +45,9 @@ class ParsedSlipData {
     this.bankCode,
     this.bankName,
     this.slipRefId,
+    this.senderName,
     this.merchantOrRecipient,
+    this.memo,
     required this.suggestedType,
     required this.suggestedCategoryId,
     required this.suggestedAccountId,
@@ -55,12 +59,13 @@ class ParsedSlipData {
   });
 }
 
-/// Pure-Dart offline parser for Thai bank slips combining:
+/// Pure-Dart offline parser for Thai bank slips (v2.0 MeowJot-grade):
 /// 1. Bank of Thailand MiniQR EMVCo TLV decoding (100% deterministic bank + Ref ID)
-/// 2. Multi-bank OCR heuristics tuned for BOTH Thai-language and English slips
-/// 3. Transfer vs Real Spending classifier (own-account last-4 matching,
-///    owner name aliases, e-wallet/savings top-up detection, and merchant/bill signals)
-/// 4. Smart auto-categorization & wallet matching
+/// 2. Dual-OCR fusion: ML Kit Latin (crisp numbers/dates/masked accounts) +
+///    Tesseract 5 `tha+eng` (real Thai sender/receiver/merchant names & memos)
+/// 3. Zero-config Automatic Self-Transfer detection (compares Thai/EN sender vs receiver names,
+///    own account last-4 digits, owner aliases, and wallet/savings top-up signals)
+/// 4. Priority-ordered Thai + English auto-categorization across 200+ merchants & slip memos
 class ThaiSlipParser {
   /// Parses a Bank of Thailand MiniQR slip verification payload or PromptPay QR.
   static MiniQrResult? parseQrPayload(String? payload) {
@@ -140,10 +145,11 @@ class ThaiSlipParser {
     return result;
   }
 
-  /// Main parsing pipeline combining QR payload, OCR text, dimensions,
-  /// album name, owner name keywords, accounts (with last4), and merchant rules.
+  /// Main parsing pipeline combining QR payload, ML Kit OCR, Tesseract Thai OCR,
+  /// dimensions, album name, owner keywords, accounts (with last4), and merchant rules.
   static ParsedSlipData parse({
     required String ocrText,
+    String? thaiOcrText,
     List<String> qrPayloads = const [],
     String? albumName,
     DateTime? fallbackDate,
@@ -154,8 +160,19 @@ class ThaiSlipParser {
     List<String> ownerNameKeywords = const [],
     List<String> ownAccountLast4 = const [],
   }) {
-    final normalizedOcr = _normalizeOcrText(ocrText);
-    final lowerOcr = normalizedOcr.toLowerCase();
+    final normalizedLatin = _normalizeOcrText(ocrText);
+    final normalizedThai =
+        (thaiOcrText != null && thaiOcrText.trim().isNotEmpty)
+            ? _normalizeOcrText(thaiOcrText)
+            : '';
+
+    // Primary text for Thai names/memos prefers Tesseract Thai OCR when available
+    final primaryText =
+        normalizedThai.isNotEmpty ? normalizedThai : normalizedLatin;
+    final combinedOcr = normalizedThai.isNotEmpty
+        ? '$normalizedThai\n$normalizedLatin'
+        : normalizedLatin;
+    final lowerCombined = combinedOcr.toLowerCase();
     final lowerAlbum = (albumName ?? '').toLowerCase();
 
     // 1. Decode any QR payloads found on the image
@@ -171,8 +188,10 @@ class ThaiSlipParser {
       }
     }
 
-    // 2. Extract Reference ID
-    final refId = miniQr?.transRef ?? _extractRefId(normalizedOcr);
+    // 2. Extract Reference ID (ML Kit Latin is super sharp on alphanumeric refs)
+    final refId = miniQr?.transRef ??
+        _extractRefId(normalizedLatin) ??
+        _extractRefId(normalizedThai);
 
     // 3. Identify Bank (MiniQR -> OCR keywords -> Album -> Ref pattern)
     ThaiBankInfo? bankInfo;
@@ -181,7 +200,7 @@ class ThaiSlipParser {
     }
     if (bankInfo == null) {
       for (final bank in SeedData.thaiBanks) {
-        if (bank.ocrKeywords.any((kw) => lowerOcr.contains(kw))) {
+        if (bank.ocrKeywords.any((kw) => lowerCombined.contains(kw))) {
           bankInfo = bank;
           break;
         }
@@ -197,23 +216,39 @@ class ThaiSlipParser {
     }
     bankInfo ??= _inferBankFromRefId(refId);
 
-    // 4. Extract Transaction Amount
-    final amount = _extractAmount(normalizedOcr) ?? miniQr?.qrAmount ?? 0.0;
+    // 4. Extract Transaction Amount (prefer Thai OCR if labeled, fallback to Latin OCR)
+    final amount = _extractAmount(normalizedLatin) ??
+        _extractAmount(normalizedThai) ??
+        miniQr?.qrAmount ??
+        0.0;
 
-    // 5. Extract Date & Time
-    final txDate =
-        _extractDateTime(normalizedOcr) ?? fallbackDate ?? DateTime.now();
+    // 5. Extract Date & Time (check Thai OCR for Thai Buddhist months too!)
+    final txDate = _extractDateTime(primaryText) ??
+        _extractDateTime(normalizedLatin) ??
+        fallbackDate ??
+        DateTime.now();
 
-    // 6. Extract Merchant / Recipient
-    final merchant = _extractMerchant(normalizedOcr, merchantRules);
+    // 6. Extract Memo / Note (บันทึกช่วยจำ / Memo)
+    final memo = _extractMemo(primaryText) ?? _extractMemo(normalizedLatin);
 
-    // 7. Structural Thai Bank Slip Fingerprints
-    final maskedLast4List = _extractMaskedAccountLast4(normalizedOcr);
-    final hasMaskedAccount =
-        maskedLast4List.isNotEmpty || _hasMaskedAccountPattern(normalizedOcr);
-    final hasZeroFee = _hasZeroFeePattern(normalizedOcr);
-    final hasTime = _hasTimePattern(normalizedOcr);
-    final hasSlipKeywords = _hasSlipKeywords(lowerOcr);
+    // 7. Extract Sender & Recipient/Merchant (using Thai OCR first, filtering Latin gibberish!)
+    final parties = _extractSenderAndReceiver(
+      primaryText: primaryText,
+      latinText: normalizedLatin,
+      rules: merchantRules,
+    );
+    final senderName = parties.sender;
+    final merchant = parties.receiver;
+
+    // 8. Structural Thai Bank Slip Fingerprints
+    final maskedLast4List = _extractMaskedAccountLast4(
+      normalizedLatin.isNotEmpty ? normalizedLatin : primaryText,
+    );
+    final hasMaskedAccount = maskedLast4List.isNotEmpty ||
+        _hasMaskedAccountPattern(combinedOcr);
+    final hasZeroFee = _hasZeroFeePattern(combinedOcr);
+    final hasTime = _hasTimePattern(combinedOcr);
+    final hasSlipKeywords = _hasSlipKeywords(lowerCombined);
     final isKnownBankAlbum = _isKnownBankAlbum(lowerAlbum);
     final isPortraitSlipShape = imageWidth != null &&
         imageHeight != null &&
@@ -245,17 +280,19 @@ class ThaiSlipParser {
         hasThaiSlipStructure ||
         (amount > 0 && confidence >= 0.42);
 
-    // 8. Default source wallet from detected bank code
-    String sourceAccountId = _matchAccount(
+    // 9. Default source wallet from detected bank code
+    final sourceAccountId = _matchAccount(
       bankCode: bankInfo?.code ?? miniQr?.bankCode,
       accounts: accounts,
     );
 
-    // 9. Classify: Own-Account Transfer vs Real Spending (Expense) vs Income
+    // 10. Classify: Own-Account Transfer vs Real Spending (Expense) vs Income
     final classification = _classifyTransaction(
-      normalizedOcr: normalizedOcr,
-      lowerOcr: lowerOcr,
+      normalizedOcr: combinedOcr,
+      lowerOcr: lowerCombined,
+      senderName: senderName,
       merchant: merchant,
+      memo: memo,
       maskedLast4List: maskedLast4List,
       defaultSourceAccountId: sourceAccountId,
       accounts: accounts,
@@ -264,9 +301,9 @@ class ThaiSlipParser {
       ownAccountLast4: ownAccountLast4,
     );
 
-    // 10. Smart Auto-Categorization
+    // 11. Smart Auto-Categorization (prioritizes memo + merchant + custom rules)
     final suggestedCategoryId = _suggestCategory(
-      searchText: '$normalizedOcr ${merchant ?? ''}',
+      searchText: '${memo ?? ''} ${merchant ?? ''} $combinedOcr',
       type: classification.type,
       rules: merchantRules,
     );
@@ -279,13 +316,15 @@ class ThaiSlipParser {
       bankName: bankInfo?.nameTh ??
           (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
       slipRefId: refId,
+      senderName: senderName,
       merchantOrRecipient: merchant,
+      memo: memo,
       suggestedType: classification.type,
       suggestedCategoryId: suggestedCategoryId,
       suggestedAccountId: classification.fromAccountId,
       suggestedToAccountId: classification.toAccountId,
       classificationReason: classification.reason,
-      rawOcrText: ocrText,
+      rawOcrText: combinedOcr,
       rawQrPayload: miniQr?.rawPayload,
       confidence: confidence,
     );
@@ -303,7 +342,9 @@ class ThaiSlipParser {
   }) _classifyTransaction({
     required String normalizedOcr,
     required String lowerOcr,
+    required String? senderName,
     required String? merchant,
+    required String? memo,
     required List<String> maskedLast4List,
     required String defaultSourceAccountId,
     required List<AccountModel> accounts,
@@ -313,7 +354,7 @@ class ThaiSlipParser {
   }) {
     String fromAccountId = defaultSourceAccountId;
 
-    // A0. Match standalone own-account last-4 list (works without Wallets UI!)
+    // A0. Match standalone own-account last-4 list
     final cleanOwnLast4 = ownAccountLast4
         .map((e) => e.replaceAll(RegExp(r'[^0-9]'), ''))
         .where((e) => e.length >= 3)
@@ -351,7 +392,6 @@ class ThaiSlipParser {
       }
     }
 
-    // Rule 1: Both sender & receiver match 2 different own accounts -> Definite Transfer
     if (matchedAccounts.length >= 2) {
       final src = matchedAccounts[0];
       final dst = matchedAccounts[1];
@@ -363,7 +403,6 @@ class ThaiSlipParser {
       );
     }
 
-    // Rule 2: Receiver (2nd masked account on slip) matches one of user's other accounts -> Transfer
     if (maskedLast4List.length >= 2) {
       final senderMatch = _findAccountByLast4(accounts, maskedLast4List[0]);
       final receiverMatch = _findAccountByLast4(accounts, maskedLast4List[1]);
@@ -381,7 +420,6 @@ class ThaiSlipParser {
     } else if (matchedAccounts.length == 1 &&
         matchedAccounts.first.id != defaultSourceAccountId &&
         maskedLast4List.length == 1) {
-      // Single masked account matched another wallet distinct from sending bank
       return (
         type: TransactionType.transfer,
         fromAccountId: defaultSourceAccountId,
@@ -390,10 +428,28 @@ class ThaiSlipParser {
       );
     }
 
-    // Check strong Real Spending (Bill Payment / Merchant) indicators first
     final bool isBillOrMerchant = _hasBillOrMerchantSignals(lowerOcr);
-    final bool matchedKnownMerchant =
-        _matchesMerchantRule('$normalizedOcr ${merchant ?? ''}', merchantRules);
+
+    // B. ZERO-CONFIG AUTOMATIC SELF-TRANSFER DETECTION!
+    // Compare Thai/English Sender Name vs Receiver Name directly on the slip.
+    if (!isBillOrMerchant &&
+        senderName != null &&
+        merchant != null &&
+        _isSamePersonName(senderName, merchant)) {
+      final fallbackTo = _pickAlternativeAccount(accounts, fromAccountId);
+      return (
+        type: TransactionType.transfer,
+        fromAccountId: fromAccountId,
+        toAccountId: fallbackTo?.id,
+        reason: 'โอนบัญชีตัวเอง (ชื่อผู้โอน-ผู้รับตรงกัน)',
+      );
+    }
+
+    // Check strong merchant/memo rules
+    final bool matchedKnownMerchant = _matchesMerchantRule(
+      '${memo ?? ''} ${merchant ?? ''} $normalizedOcr',
+      merchantRules,
+    );
 
     // Rule 3: Income indicators (incoming money)
     final bool isIncome = lowerOcr.contains('received') ||
@@ -409,7 +465,7 @@ class ThaiSlipParser {
       );
     }
 
-    // Rule 4: User's Owner Name appears as recipient or twice (sender & receiver same person)
+    // Rule 4: User's configured Owner Name appears as recipient or twice
     if (!isBillOrMerchant && ownerNameKeywords.isNotEmpty) {
       final lowerMerchant = (merchant ?? '').toLowerCase();
       for (final rawOwner in ownerNameKeywords) {
@@ -433,7 +489,9 @@ class ThaiSlipParser {
     }
 
     // Rule 5: Explicit Self-Transfer / E-Wallet Top-Up / Savings Pocket signals
-    final bool isSelfTopUp = _hasSelfTransferOrTopUpSignals(lowerOcr);
+    final bool isSelfTopUp = _hasSelfTransferOrTopUpSignals(
+      '$lowerOcr ${(memo ?? '').toLowerCase()}',
+    );
     if (isSelfTopUp && !isBillOrMerchant) {
       final walletDest = _pickWalletDestination(
         lowerOcr: lowerOcr,
@@ -469,7 +527,6 @@ class ThaiSlipParser {
       );
     }
 
-    // Default: Real spending (paying a person or merchant)
     return (
       type: TransactionType.expense,
       fromAccountId: fromAccountId,
@@ -478,12 +535,351 @@ class ThaiSlipParser {
     );
   }
 
+  /// Compares two person names (Thai or English), ignoring titles & truncation.
+  /// Handles e.g. `นาย สมชาย ใจดี` vs `นาย สมชาย ใ.` or `MR. SOMCHAI J.` vs `SOMCHAI JAIDEE`.
+  static bool _isSamePersonName(String rawA, String rawB) {
+    final a = _normalizePersonName(rawA);
+    final b = _normalizePersonName(rawB);
+    if (a.length < 3 || b.length < 3) return false;
+    if (a == b) return true;
+
+    // Token-based comparison (first name match + optional surname prefix)
+    final tokensA = a.split(' ').where((t) => t.isNotEmpty).toList();
+    final tokensB = b.split(' ').where((t) => t.isNotEmpty).toList();
+    if (tokensA.isEmpty || tokensB.isEmpty) return false;
+
+    final firstA = tokensA.first;
+    final firstB = tokensB.first;
+
+    final bool firstMatches = firstA == firstB ||
+        (firstA.length >= 4 &&
+            firstB.length >= 4 &&
+            _stringSimilarity(firstA, firstB) >= 0.80);
+    if (!firstMatches) return false;
+
+    // If both have surnames/last-name initials, verify they don't contradict
+    if (tokensA.length >= 2 && tokensB.length >= 2) {
+      final lastA = tokensA[1];
+      final lastB = tokensB[1];
+      if (lastA.startsWith(lastB) || lastB.startsWith(lastA)) return true;
+      return _stringSimilarity(lastA, lastB) >= 0.72;
+    }
+
+    // Single-token exact/near match of length >= 5 (e.g. concatenated Thai name)
+    return firstA.length >= 5 && firstB.length >= 5;
+  }
+
+  static String _normalizePersonName(String raw) {
+    var s = raw.toLowerCase().trim();
+    // Strip common Thai & English personal titles
+    s = s.replaceAll(
+      RegExp(
+        r'^(?:นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|คุณ|mr\.?|mrs\.?|ms\.?|miss|khun)\s*',
+        caseSensitive: false,
+      ),
+      '',
+    );
+    // Strip punctuation except spaces
+    s = s.replaceAll(RegExp(r'[^\u0E00-\u0E7Fa-z0-9\s]'), ' ');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s;
+  }
+
+  static double _stringSimilarity(String a, String b) {
+    if (a == b) return 1.0;
+    if (a.isEmpty || b.isEmpty) return 0.0;
+    final maxLen = a.length > b.length ? a.length : b.length;
+    final dist = _levenshtein(a, b);
+    return (maxLen - dist) / maxLen;
+  }
+
+  static int _levenshtein(String s, String t) {
+    final m = s.length;
+    final n = t.length;
+    var prev = List<int>.generate(n + 1, (j) => j);
+    var curr = List<int>.filled(n + 1, 0);
+    for (int i = 1; i <= m; i++) {
+      curr[0] = i;
+      for (int j = 1; j <= n; j++) {
+        final cost = s.codeUnitAt(i - 1) == t.codeUnitAt(j - 1) ? 0 : 1;
+        final del = prev[j] + 1;
+        final ins = curr[j - 1] + 1;
+        final sub = prev[j - 1] + cost;
+        curr[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+      }
+      final tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[n];
+  }
+
+  /// Extracts Memo / Note (`บันทึกช่วยจำ`, `หมายเหตุ`, `Memo`, `Note`) from a slip.
+  static String? _extractMemo(String text) {
+    if (text.trim().isEmpty) return null;
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    final memoLabel = RegExp(
+      r'^(?:บันทึกช่วยจำ|บันทึก|หมายเหตุ|memo|note)\s*[:\-]?\s*(.*)$',
+      caseSensitive: false,
+    );
+
+    for (int i = 0; i < lines.length; i++) {
+      final m = memoLabel.firstMatch(lines[i]);
+      if (m != null) {
+        final inline = _cleanCandidateLine(m.group(1) ?? '');
+        if (inline.length >= 2 && !_isNoiseLine(inline)) {
+          return inline;
+        }
+        if (i + 1 < lines.length) {
+          final next = _cleanCandidateLine(lines[i + 1]);
+          if (next.length >= 2 && !_isNoiseLine(next)) {
+            return next;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Extracts clean Sender Name and Receiver/Merchant Name from Thai & English slips.
+  static ({String? sender, String? receiver}) _extractSenderAndReceiver({
+    required String primaryText,
+    required String latinText,
+    required List<MerchantRuleModel> rules,
+  }) {
+    String? sender;
+    String? receiver;
+
+    final lines = primaryText
+        .split(RegExp(r'\r?\n'))
+        .map(_cleanCandidateLine)
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    // 1. Check explicit From / To labels (both Thai and English)
+    final fromLabel = RegExp(
+      r'^(?:From|Sender|จาก|ผู้โอน)\s*[:\-]?\s*(.*)$',
+      caseSensitive: false,
+    );
+    final toLabel = RegExp(
+      r'^(?:To|Recipient|Merchant|Biller|Pay\s*to|ไปยัง|ถึง|ผู้รับเงิน|ร้านค้า)\s*[:\-]?\s*(.*)$',
+      caseSensitive: false,
+    );
+
+    for (int i = 0; i < lines.length; i++) {
+      if (sender == null) {
+        final fm = fromLabel.firstMatch(lines[i]);
+        if (fm != null) {
+          final inline = _cleanCandidateLine(fm.group(1) ?? '');
+          if (_isValidPartyName(inline)) {
+            sender = inline;
+          } else if (i + 1 < lines.length && _isValidPartyName(lines[i + 1])) {
+            sender = lines[i + 1];
+          }
+        }
+      }
+      if (receiver == null) {
+        final tm = toLabel.firstMatch(lines[i]);
+        if (tm != null) {
+          final inline = _cleanCandidateLine(tm.group(1) ?? '');
+          if (_isValidPartyName(inline)) {
+            receiver = inline;
+          } else if (i + 1 < lines.length && _isValidPartyName(lines[i + 1])) {
+            receiver = lines[i + 1];
+          }
+        }
+      }
+    }
+
+    // 2. Positional Thai Bank Slip Layout:
+    // Almost every Thai slip (K PLUS, SCB, BBL, KTB, ttb, KMA, GSB) places:
+    //   [Sender Name]  -> followed by [Bank Name (optional)] -> [Masked Account #1]
+    //   [Receiver Name] -> followed by [Bank Name (optional)] -> [Masked Account #2 / Biller ID]
+    final maskedIndices = <int>[];
+    for (int i = 0; i < lines.length; i++) {
+      if (_isMaskedAccount(lines[i]) ||
+          RegExp(r'^(?:รหัสร้านค้า|biller\s*id|promptpay|พร้อมเพย์)',
+                  caseSensitive: false)
+              .hasMatch(lines[i])) {
+        maskedIndices.add(i);
+      }
+    }
+
+    String? findNameAbove(int idx) {
+      for (int k = idx - 1; k >= 0 && k >= idx - 3; k--) {
+        final cand = lines[k];
+        if (_isValidPartyName(cand)) return cand;
+      }
+      return null;
+    }
+
+    if (maskedIndices.isNotEmpty && sender == null) {
+      sender = findNameAbove(maskedIndices.first);
+    }
+    if (maskedIndices.length >= 2 && receiver == null) {
+      receiver = findNameAbove(maskedIndices[1]);
+    }
+
+    // 3. Fallback: Match known merchant rule across clean Thai + Latin OCR lines
+    if (receiver == null) {
+      final cleanLines = [
+        ...lines,
+        ...latinText
+            .split(RegExp(r'\r?\n'))
+            .map(_cleanCandidateLine)
+            .where((l) => l.isNotEmpty),
+      ].where((l) => !_isGibberishLatin(l)).toList();
+
+      final cleanJoinedLower = cleanLines.join('\n').toLowerCase();
+      final sortedRules = _sortRulesByPriority(rules);
+      for (final rule in sortedRules) {
+        final kw = rule.keyword.trim().toLowerCase();
+        if (kw.isNotEmpty && _containsKeyword(cleanJoinedLower, kw)) {
+          for (final line in cleanLines) {
+            if (_containsKeyword(line.toLowerCase(), kw) && line.length <= 48) {
+              receiver = line;
+              break;
+            }
+          }
+          receiver ??= rule.keyword;
+          break;
+        }
+      }
+    }
+
+    // 4. Final fallback on Latin lines if receiver still null (only clean non-gibberish!)
+    if (receiver == null && latinText != primaryText) {
+      final latinLines = latinText
+          .split(RegExp(r'\r?\n'))
+          .map(_cleanCandidateLine)
+          .where((l) => l.isNotEmpty)
+          .toList();
+      for (int i = 0; i < latinLines.length; i++) {
+        final tm = toLabel.firstMatch(latinLines[i]);
+        if (tm != null) {
+          final inline = _cleanCandidateLine(tm.group(1) ?? '');
+          if (_isValidPartyName(inline)) {
+            receiver = inline;
+            break;
+          }
+          if (i + 1 < latinLines.length && _isValidPartyName(latinLines[i + 1])) {
+            receiver = latinLines[i + 1];
+            break;
+          }
+        }
+      }
+    }
+
+    return (sender: sender, receiver: receiver);
+  }
+
+  static String _cleanCandidateLine(String input) {
+    return input
+        .replaceAll(RegExp(r'^[\s•\-–—|>•:]+'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static bool _isValidPartyName(String line) {
+    if (line.length < 2 || line.length > 60) return false;
+    if (_isMaskedAccount(line)) return false;
+    if (_isNoiseLine(line)) return false;
+    if (_isGibberishLatin(line)) return false;
+    return true;
+  }
+
+  static bool _isNoiseLine(String line) {
+    final lower = line.toLowerCase();
+    // Skip pure numbers, dates, amounts, ref numbers
+    if (RegExp(r'^[0-9,.\-:/\s]+$').hasMatch(line)) return true;
+    if (RegExp(r'\b\d{1,3}(?:,\d{3})*\.\d{2}\b').hasMatch(line)) return true;
+    if (RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b').hasMatch(line)) return true;
+
+    const noisePhrases = [
+      'โอนเงินสำเร็จ',
+      'จ่ายบิลสำเร็จ',
+      'ชำระเงินสำเร็จ',
+      'ทำรายการสำเร็จ',
+      'สแกนตรวจสอบสลิป',
+      'ตรวจสอบสลิป',
+      'จำนวนเงิน',
+      'ค่าธรรมเนียม',
+      'เลขที่รายการ',
+      'รหัสอ้างอิง',
+      'จากบัญชี',
+      'ไปยังบัญชี',
+      'ธนาคารกสิกรไทย',
+      'ธนาคารไทยพาณิชย์',
+      'ธนาคารกรุงเทพ',
+      'ธนาคารกรุงไทย',
+      'ธนาคารกรุงศรี',
+      'ธนาคารออมสิน',
+      'ธนาคารทีทีบี',
+      'ธ.กสิกรไทย',
+      'ธ.ไทยพาณิชย์',
+      'ธ.กรุงเทพ',
+      'ธ.กรุงไทย',
+      'ธ.กรุงศรี',
+      'ธ.ออมสิน',
+      'ธ.ทีทีบี',
+      'transfer successful',
+      'payment successful',
+      'transaction successful',
+      'scan to verify',
+      'verify slip',
+      'amount',
+      'fee',
+      'kasikornbank',
+      'k plus',
+      'bangkok bank',
+      'krungthai',
+      'scb easy',
+      'krungsri',
+      'ttb touch',
+      'promptpay',
+      'พร้อมเพย์',
+    ];
+    for (final p in noisePhrases) {
+      if (lower == p || (line.length <= p.length + 4 && lower.contains(p))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Detects Latin-OCR-on-Thai gibberish like `SUNAisnşvnw`, `uay`, `aun`, `ñàé`
+  /// so garbled fallback text NEVER pollutes the transaction title!
+  static bool _isGibberishLatin(String text) {
+    // If it contains Thai characters, it came from real Thai OCR!
+    if (RegExp(r'[\u0E00-\u0E7F]').hasMatch(text)) return false;
+
+    // Non-ASCII Latin diacritics (ş, ñ, é, ü, ł, etc.) never appear on Thai slips
+    if (RegExp(r'[\u00C0-\u024F]').hasMatch(text)) return true;
+
+    // Weird mixed-case transitions inside a single word like `SUNAisn` or `aBcDe`
+    final words = text.split(RegExp(r'\s+'));
+    int weirdWords = 0;
+    for (final w in words) {
+      if (w.length >= 5 &&
+          RegExp(r'[A-Z]{2,}[a-z]{2,}|[a-z][A-Z][a-z]').hasMatch(w)) {
+        weirdWords++;
+      }
+    }
+    if (weirdWords > 0 && weirdWords * 2 >= words.length) return true;
+
+    // Too many punctuation/symbol chars relative to letters
+    final letters = RegExp(r'[A-Za-z0-9]').allMatches(text).length;
+    if (text.length >= 4 && letters < text.length * 0.5) return true;
+
+    return false;
+  }
+
   /// Extracts trailing visible 4 digits from masked Thai account numbers in order.
-  /// Examples:
-  /// - `xxx-x-x1234-x` -> `1234`
-  /// - `xxx-xxx567-8` -> `5678`
-  /// - `x-1234` -> `1234`
-  /// - `08x-xxx-9012` -> `9012`
   static List<String> _extractMaskedAccountLast4(String text) {
     final results = <String>[];
     final regex = RegExp(
@@ -492,7 +888,6 @@ class ThaiSlipParser {
 
     for (final m in regex.allMatches(text)) {
       final full = m.group(0) ?? '';
-      // Must contain at least one mask character (x/X/*) so we don't capture dates/amounts
       if (!RegExp(r'[xX\*]').hasMatch(full)) continue;
       final digitsOnly = full.replaceAll(RegExp(r'[^0-9]'), '');
       if (digitsOnly.length >= 4) {
@@ -582,9 +977,13 @@ class ThaiSlipParser {
       'จ่ายบิล',
       'ชำระเงิน',
       'ชำระค่าสินค้า',
+      'รหัสร้านค้า',
       'บจก.',
       'บมจ.',
+      'หจก.',
       'จำกัด',
+      'บริษัท',
+      'ร้าน',
     ];
     return signals.any((s) => lowerOcr.contains(s));
   }
@@ -605,9 +1004,42 @@ class ThaiSlipParser {
       'dime! save',
       'เติมเงิน',
       'โอนเข้าบัญชีตัวเอง',
+      'โอนบัญชีตัวเอง',
       'โอนออมเงิน',
+      'ออมเงิน',
+      'ย้ายบัญชี',
     ];
     return signals.any((s) => lowerOcr.contains(s));
+  }
+
+  static List<MerchantRuleModel> _sortRulesByPriority(
+    List<MerchantRuleModel> rules,
+  ) {
+    final sorted = List<MerchantRuleModel>.from(rules);
+    sorted.sort((a, b) {
+      // Custom user-learned rules ALWAYS take priority over built-in rules
+      if (a.isBuiltIn != b.isBuiltIn) {
+        return a.isBuiltIn ? 1 : -1;
+      }
+      // Longer, more specific keywords beat shorter generic keywords
+      return b.keyword.trim().length.compareTo(a.keyword.trim().length);
+    });
+    return sorted;
+  }
+
+  /// Matches keywords accurately: uses word boundaries for short ASCII/Latin keywords
+  /// (e.g. `ais`, `mea`, `ptt`, `kfc`) so they never falsely match substrings inside
+  /// unrelated English words or garbled OCR artifacts like `SUNAisnşvnw`.
+  static bool _containsKeyword(String lowerText, String lowerKw) {
+    if (lowerKw.isEmpty) return false;
+    final isShortAscii =
+        lowerKw.length <= 4 && RegExp(r'^[a-z0-9]+$').hasMatch(lowerKw);
+    if (isShortAscii) {
+      return RegExp(
+        '(?<![a-z0-9])${RegExp.escape(lowerKw)}(?![a-z0-9])',
+      ).hasMatch(lowerText);
+    }
+    return lowerText.contains(lowerKw);
   }
 
   static bool _matchesMerchantRule(
@@ -617,7 +1049,7 @@ class ThaiSlipParser {
     final lower = text.toLowerCase();
     for (final rule in rules) {
       final kw = rule.keyword.trim().toLowerCase();
-      if (kw.isNotEmpty && lower.contains(kw)) return true;
+      if (kw.isNotEmpty && _containsKeyword(lower, kw)) return true;
     }
     return false;
   }
@@ -710,6 +1142,7 @@ class ThaiSlipParser {
       'truemoney',
       'โอนเงินสำเร็จ',
       'จ่ายบิลสำเร็จ',
+      'ชำระเงินสำเร็จ',
       'จำนวนเงิน',
       'ค่าธรรมเนียม',
       'รหัสอ้างอิง',
@@ -724,6 +1157,7 @@ class ThaiSlipParser {
   }
 
   static double? _extractAmount(String ocrText) {
+    if (ocrText.trim().isEmpty) return null;
     final lines = ocrText
         .split(RegExp(r'\r?\n'))
         .map((l) => l.trim())
@@ -792,6 +1226,7 @@ class ThaiSlipParser {
   }
 
   static String? _extractRefId(String ocrText) {
+    if (ocrText.trim().isEmpty) return null;
     final patterns = [
       RegExp(
         r'(?:Ref(?:erence)?\s*(?:ID|No\.?|Code)?|Transaction\s*ID|Trans\.?\s*ID|เลขที่รายการ|รหัสอ้างอิง)\s*[:#\-]?\s*([A-Za-z0-9\-]{8,32})',
@@ -813,6 +1248,7 @@ class ThaiSlipParser {
   }
 
   static DateTime? _extractDateTime(String ocrText) {
+    if (ocrText.trim().isEmpty) return null;
     const months = {
       'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
       'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
@@ -879,52 +1315,10 @@ class ThaiSlipParser {
     return rawYear;
   }
 
-  static String? _extractMerchant(
-    String ocrText,
-    List<MerchantRuleModel> rules,
-  ) {
-    final lines = ocrText
-        .split(RegExp(r'\r?\n'))
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-
-    final labelRegex = RegExp(
-      r'^(?:To|Recipient|Merchant|Biller|Pay\s*to|ไปยัง|ผู้รับเงิน)\s*[:\-]?\s*(.*)$',
-      caseSensitive: false,
-    );
-    for (int i = 0; i < lines.length; i++) {
-      final match = labelRegex.firstMatch(lines[i]);
-      if (match != null) {
-        final inline = match.group(1)?.trim() ?? '';
-        if (inline.length >= 2 && !_isMaskedAccount(inline)) {
-          return inline;
-        }
-        if (i + 1 < lines.length && !_isMaskedAccount(lines[i + 1])) {
-          return lines[i + 1];
-        }
-      }
-    }
-
-    final lowerOcr = ocrText.toLowerCase();
-    for (final rule in rules) {
-      final kw = rule.keyword.trim().toLowerCase();
-      if (kw.isNotEmpty && lowerOcr.contains(kw)) {
-        for (final line in lines) {
-          if (line.toLowerCase().contains(kw) && line.length <= 45) {
-            return line;
-          }
-        }
-        return rule.keyword;
-      }
-    }
-
-    return null;
-  }
-
   static bool _isMaskedAccount(String text) {
     final lower = text.toLowerCase();
     return lower.contains('xxx') ||
+        RegExp(r'^[xX\*]{1,4}[\-\s][xX\*0-9\-]+$').hasMatch(text.trim()) ||
         RegExp(r'^[0-9\-\s\*xX]+$').hasMatch(text.trim());
   }
 
@@ -936,9 +1330,10 @@ class ThaiSlipParser {
     if (type == TransactionType.income) return 'cat_refund';
     if (type == TransactionType.transfer) return 'cat_family';
     final lower = searchText.toLowerCase();
-    for (final rule in rules) {
+    final sorted = _sortRulesByPriority(rules);
+    for (final rule in sorted) {
       final kw = rule.keyword.trim().toLowerCase();
-      if (kw.isNotEmpty && lower.contains(kw)) {
+      if (kw.isNotEmpty && _containsKeyword(lower, kw)) {
         return rule.categoryId;
       }
     }

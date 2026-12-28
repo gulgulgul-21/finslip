@@ -51,8 +51,13 @@ class AppProvider extends ChangeNotifier {
   bool isThai = true;
   bool hideBalances = false;
   bool autoScanOnOpen = true;
-  bool autoApproveHighConfidence = false;
+
+  /// MeowJot-style Zero-Friction Auto-Log:
+  /// Enabled by default (`true`) so detected non-duplicate bank slips are logged
+  /// straight into the main ledger without forcing manual 1-by-1 approval.
+  bool autoApproveHighConfidence = true;
   int scanLookbackDays = 90; // 0 = All Time
+  int cycleStartDay = 1; // 1..28 (Custom Payday Month Start Date)
   List<String> ownerNameKeywords = [];
   List<String> ownAccountLast4List = [];
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
@@ -70,27 +75,81 @@ class AppProvider extends ChangeNotifier {
   Map<String, CategoryModel> get categoryMap =>
       {for (final c in categories) c.id: c};
 
+  /// Parses `#tag1 #tag2` or `tag1, tag2` into clean unique tag tokens (without leading `#`).
+  static List<String> parseTags(String raw) {
+    if (raw.trim().isEmpty) return const [];
+    final tokens = raw
+        .split(RegExp(r'[\s,;]+'))
+        .map((t) => t.trim().replaceFirst(RegExp(r'^#+'), ''))
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList();
+    return tokens;
+  }
+
+  /// Formats a list of tag names into normalized `#tag1 #tag2` storage format.
+  static String encodeTags(List<String> tags) {
+    final cleaned = tags
+        .map((t) => t.trim().replaceFirst(RegExp(r'^#+'), ''))
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList();
+    return cleaned.map((t) => '#$t').join(' ');
+  }
+
+  /// All distinct `#tags` currently used across transactions.
+  List<String> get allUsedTags {
+    final set = <String>{};
+    for (final tx in transactions) {
+      set.addAll(parseTags(tx.tags));
+    }
+    final list = set.toList()..sort();
+    return list;
+  }
+
+  /// Distinct bank codes found in user's transactions (for MeowJot-style bank filter chips).
+  List<String> get detectedBankCodes {
+    final set = <String>{};
+    for (final tx in transactions) {
+      if (tx.bankCode != null && tx.bankCode!.isNotEmpty) {
+        set.add(tx.bankCode!);
+      }
+    }
+    return set.toList();
+  }
+
   Future<void> initialize() async {
     isLoading = true;
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
     final themeIndex = prefs.getInt('theme_mode_v2') ?? ThemeMode.light.index;
-    themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
+    themeMode =
+        ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
     isThai = prefs.getBool('is_thai') ?? true;
     hideBalances = prefs.getBool('hide_balances') ?? false;
     autoScanOnOpen = prefs.getBool('auto_scan_on_open') ?? true;
+    // v2.0 defaults to Zero-Friction Auto-Log (true) like MeowJot
     autoApproveHighConfidence =
-        prefs.getBool('auto_approve_high_confidence') ?? false;
+        prefs.getBool('auto_log_slips_directly_v2') ?? true;
     scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 90;
+    cycleStartDay = (prefs.getInt('cycle_start_day') ?? 1).clamp(1, 28);
     ownerNameKeywords = prefs.getStringList('owner_name_keywords') ?? [];
     ownAccountLast4List = prefs.getStringList('own_account_last4_list') ?? [];
 
-    // Clear old scan cache on v4 scanner engine upgrade (after ML Kit R8 fix)
+    // Align initial selectedMonth with custom payday cycle
+    final now = DateTime.now();
+    if (cycleStartDay > 1 && now.day < cycleStartDay) {
+      selectedMonth = DateTime(now.year, now.month - 1);
+    } else {
+      selectedMonth = DateTime(now.year, now.month);
+    }
+
+    // Clear old scan cache on v5 upgrade (offline Thai OCR Tesseract 5.5 + Auto-Log)
     final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
-    if (scannerVer < 4) {
+    if (scannerVer < 5) {
       await db.clearScannedAssetsHistory();
-      await prefs.setInt('scanner_engine_version', 4);
+      await prefs.setInt('scanner_engine_version', 5);
     }
 
     lockEnabled = await securityService.isLockEnabled();
@@ -140,6 +199,17 @@ class AppProvider extends ChangeNotifier {
     );
   }
 
+  Future<void> setCycleStartDay(int day) async {
+    cycleStartDay = day.clamp(1, 28);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cycle_start_day', cycleStartDay);
+    final now = DateTime.now();
+    selectedMonth = (cycleStartDay > 1 && now.day < cycleStartDay)
+        ? DateTime(now.year, now.month - 1)
+        : DateTime(now.year, now.month);
+    notifyListeners();
+  }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
     final prefs = await SharedPreferences.getInstance();
@@ -173,7 +243,7 @@ class AppProvider extends ChangeNotifier {
     }
     if (autoApprove != null) {
       autoApproveHighConfidence = autoApprove;
-      await prefs.setBool('auto_approve_high_confidence', autoApprove);
+      await prefs.setBool('auto_log_slips_directly_v2', autoApprove);
     }
     if (lookbackDays != null) {
       scanLookbackDays = lookbackDays;
@@ -190,6 +260,42 @@ class AppProvider extends ChangeNotifier {
   void changeMonth(int delta) {
     selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + delta);
     notifyListeners();
+  }
+
+  /// Computes `[start, endExclusive)` for the given month respecting `cycleStartDay`.
+  /// Example: if `cycleStartDay == 25` and `anchorMonth == Dec 2026`, returns
+  /// `[2026-12-25 00:00, 2027-01-25 00:00)`.
+  ({DateTime start, DateTime endExclusive}) cycleRangeForMonth(
+    DateTime anchorMonth,
+  ) {
+    if (cycleStartDay <= 1) {
+      final start = DateTime(anchorMonth.year, anchorMonth.month, 1);
+      final endExclusive = DateTime(anchorMonth.year, anchorMonth.month + 1, 1);
+      return (start: start, endExclusive: endExclusive);
+    }
+    final daysInStartMonth =
+        DateTime(anchorMonth.year, anchorMonth.month + 1, 0).day;
+    final sDay = cycleStartDay.clamp(1, daysInStartMonth);
+    final start = DateTime(anchorMonth.year, anchorMonth.month, sDay);
+
+    final nextMonthAnchor = DateTime(anchorMonth.year, anchorMonth.month + 1, 1);
+    final daysInNextMonth =
+        DateTime(nextMonthAnchor.year, nextMonthAnchor.month + 1, 0).day;
+    final eDay = cycleStartDay.clamp(1, daysInNextMonth);
+    final endExclusive =
+        DateTime(nextMonthAnchor.year, nextMonthAnchor.month, eDay);
+    return (start: start, endExclusive: endExclusive);
+  }
+
+  String formatCycleLabel(DateTime anchorMonth) {
+    final s = strings;
+    if (cycleStartDay <= 1) {
+      return s.formatMonthYear(anchorMonth);
+    }
+    final range = cycleRangeForMonth(anchorMonth);
+    final lastInclusive = range.endExclusive.subtract(const Duration(days: 1));
+    return '${range.start.day} ${s.formatShortMonth(range.start)} – '
+        '${lastInclusive.day} ${s.formatShortMonth(lastInclusive)}';
   }
 
   // --- Security ---
@@ -220,7 +326,8 @@ class AppProvider extends ChangeNotifier {
     for (final tx in transactions) {
       if (tx.type == TransactionType.income && tx.accountId == accountId) {
         bal += tx.amount;
-      } else if (tx.type == TransactionType.expense && tx.accountId == accountId) {
+      } else if (tx.type == TransactionType.expense &&
+          tx.accountId == accountId) {
         bal -= tx.amount;
       } else if (tx.type == TransactionType.transfer) {
         if (tx.accountId == accountId) bal -= tx.amount;
@@ -242,10 +349,61 @@ class AppProvider extends ChangeNotifier {
     return total;
   }
 
-  List<TransactionModel> transactionsForMonth(DateTime month) {
+  List<TransactionModel> transactionsInRange(
+    DateTime start,
+    DateTime endExclusive,
+  ) {
     return transactions
-        .where((t) => t.dateTime.year == month.year && t.dateTime.month == month.month)
+        .where(
+          (t) =>
+              !t.dateTime.isBefore(start) && t.dateTime.isBefore(endExclusive),
+        )
         .toList();
+  }
+
+  double incomeInRange(DateTime start, DateTime endExclusive) {
+    return transactionsInRange(start, endExclusive)
+        .where((t) => t.type == TransactionType.income)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  double expenseInRange(DateTime start, DateTime endExclusive) {
+    return transactionsInRange(start, endExclusive)
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  Map<String, double> expenseByCategoryInRange(
+    DateTime start,
+    DateTime endExclusive,
+  ) {
+    final map = <String, double>{};
+    for (final tx in transactionsInRange(start, endExclusive)) {
+      if (tx.type == TransactionType.expense) {
+        map[tx.categoryId] = (map[tx.categoryId] ?? 0) + tx.amount;
+      }
+    }
+    return map;
+  }
+
+  Map<String, double> expenseByTagInRange(
+    DateTime start,
+    DateTime endExclusive,
+  ) {
+    final map = <String, double>{};
+    for (final tx in transactionsInRange(start, endExclusive)) {
+      if (tx.type == TransactionType.expense) {
+        for (final tag in parseTags(tx.tags)) {
+          map[tag] = (map[tag] ?? 0) + tx.amount;
+        }
+      }
+    }
+    return map;
+  }
+
+  List<TransactionModel> transactionsForMonth(DateTime month) {
+    final range = cycleRangeForMonth(month);
+    return transactionsInRange(range.start, range.endExclusive);
   }
 
   double incomeForMonth(DateTime month) {
@@ -261,13 +419,8 @@ class AppProvider extends ChangeNotifier {
   }
 
   Map<String, double> expenseByCategoryForMonth(DateTime month) {
-    final map = <String, double>{};
-    for (final tx in transactionsForMonth(month)) {
-      if (tx.type == TransactionType.expense) {
-        map[tx.categoryId] = (map[tx.categoryId] ?? 0) + tx.amount;
-      }
-    }
-    return map;
+    final range = cycleRangeForMonth(month);
+    return expenseByCategoryInRange(range.start, range.endExclusive);
   }
 
   double spentForBudget(BudgetModel budget, DateTime month) {
@@ -281,10 +434,74 @@ class AppProvider extends ChangeNotifier {
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
-  // --- Transactions CRUD ---
+  // --- Transactions CRUD & Smart Learning ---
   Future<void> saveTransaction(TransactionModel tx) async {
     await db.upsertTransaction(tx);
     await reloadAll();
+  }
+
+  /// Saves a transaction and optionally learns its merchant rule + applies it
+  /// retroactively to all past transactions from the exact same merchant/recipient!
+  Future<int> saveTransactionWithLearning(
+    TransactionModel tx, {
+    bool learnRule = false,
+    bool applyToPast = false,
+  }) async {
+    await db.upsertTransaction(tx);
+
+    int updatedPast = 0;
+    final merchant = tx.merchantName?.trim() ?? '';
+
+    if (learnRule && merchant.length >= 2) {
+      if (tx.type == TransactionType.expense &&
+          tx.categoryId != 'cat_other_exp') {
+        final lower = merchant.toLowerCase();
+        final existingRule = merchantRules
+            .where((r) => !r.isBuiltIn && r.keyword.toLowerCase() == lower)
+            .firstOrNull;
+        await db.upsertMerchantRule(
+          MerchantRuleModel(
+            id: existingRule?.id ?? _uuid.v4(),
+            keyword: merchant,
+            categoryId: tx.categoryId,
+            preferredAccountId: tx.accountId,
+            isBuiltIn: false,
+          ),
+        );
+      } else if (tx.type == TransactionType.transfer) {
+        // Remember this recipient as user's own account name for future self-transfer detection
+        if (!ownerNameKeywords
+            .any((k) => k.toLowerCase() == merchant.toLowerCase())) {
+          await setTransferProfile(
+            ownerNames: [...ownerNameKeywords, merchant],
+            accountLast4: ownAccountLast4List,
+          );
+        }
+      }
+    }
+
+    if (applyToPast && merchant.length >= 2) {
+      updatedPast = await db.bulkUpdateTransactionsByMerchant(
+        merchantName: merchant,
+        categoryId: tx.categoryId,
+        type: tx.type,
+      );
+    }
+
+    await reloadAll();
+    return updatedPast;
+  }
+
+  int countOtherTransactionsWithMerchant(String? merchantName, String? excludeId) {
+    final clean = merchantName?.trim().toLowerCase() ?? '';
+    if (clean.length < 2) return 0;
+    return transactions
+        .where(
+          (t) =>
+              t.id != excludeId &&
+              (t.merchantName?.trim().toLowerCase() ?? '') == clean,
+        )
+        .length;
   }
 
   Future<void> deleteTransaction(String id) async {
@@ -372,7 +589,9 @@ class AppProvider extends ChangeNotifier {
           categoryId: cursor.categoryId,
           accountId: cursor.accountId,
           dateTime: cursor.nextDueDate,
-          note: cursor.note.isEmpty ? cursor.title : '${cursor.title} — ${cursor.note}',
+          note: cursor.note.isEmpty
+              ? cursor.title
+              : '${cursor.title} — ${cursor.note}',
           merchantName: cursor.title,
           createdAt: now,
         );
@@ -399,7 +618,7 @@ class AppProvider extends ChangeNotifier {
     await reloadAll();
   }
 
-  // --- Offline Auto Slip Scanner ---
+  // --- Offline Auto Slip Scanner (MeowJot Zero-Friction Flow) ---
   Future<void> loadDeviceAlbums() async {
     deviceAlbums = await slipScanner.listDeviceAlbums();
     notifyListeners();
@@ -426,7 +645,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final summary = await slipScanner.scanDeviceForNewSlips(
+      final rawSummary = await slipScanner.scanDeviceForNewSlips(
         merchantRules: merchantRules,
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
@@ -440,26 +659,33 @@ class AppProvider extends ChangeNotifier {
           notifyListeners();
         },
       );
-      lastScanSummary = summary;
 
-      // Refresh album list after permission is granted
-      if (!summary.permissionDenied) {
+      if (!rawSummary.permissionDenied) {
         deviceAlbums = await slipScanner.listDeviceAlbums();
       }
 
-      // Optional Auto-Approve mode for high-confidence non-duplicate slips
-      if (autoApproveHighConfidence && summary.detectedSlips.isNotEmpty) {
-        for (final slip in summary.detectedSlips) {
+      // MeowJot-style Zero-Friction Auto-Log:
+      // Immediately post valid non-duplicate slips straight into `transactions`!
+      int autoLogged = 0;
+      if (autoApproveHighConfidence && rawSummary.detectedSlips.isNotEmpty) {
+        for (final slip in rawSummary.detectedSlips) {
           if (slip.amount > 0 &&
-              slip.confidence >= 0.85 &&
+              slip.confidence >= 0.45 &&
               !slip.isPossibleDuplicate) {
-            await approvePendingSlip(slip, learnMerchantRule: false);
+            await _approvePendingSlipInternal(slip, learnMerchantRule: false);
+            autoLogged++;
+          } else if (slip.isPossibleDuplicate) {
+            // Silently ignore duplicate slips so the user never sees clutter
+            await db.updatePendingSlipStatus(slip.id, SlipStatus.ignored);
           }
         }
       }
 
+      final finalSummary = rawSummary.copyWith(autoLoggedCount: autoLogged);
+      lastScanSummary = finalSummary;
+
       await reloadAll();
-      return summary;
+      return finalSummary;
     } catch (e) {
       final errSummary = DeviceScanSummary(
         imagesChecked: scanProgressChecked,
@@ -490,6 +716,11 @@ class AppProvider extends ChangeNotifier {
     );
     if (slip != null) {
       await db.upsertPendingSlip(slip);
+      if (autoApproveHighConfidence &&
+          slip.amount > 0 &&
+          !slip.isPossibleDuplicate) {
+        await _approvePendingSlipInternal(slip, learnMerchantRule: false);
+      }
       await reloadAll();
     }
     return slip;
@@ -500,7 +731,7 @@ class AppProvider extends ChangeNotifier {
     await reloadAll();
   }
 
-  Future<void> approvePendingSlip(
+  Future<void> _approvePendingSlipInternal(
     PendingSlipModel slip, {
     bool learnMerchantRule = true,
   }) async {
@@ -515,6 +746,13 @@ class AppProvider extends ChangeNotifier {
       }
     }
 
+    final cleanNote = slip.suggestedType == TransactionType.transfer
+        ? (slip.classificationReason ?? 'โอนบัญชีตัวเอง')
+        : (slip.merchantOrRecipient ??
+            (slip.bankName != null
+                ? 'สลิป ${slip.bankName}'
+                : 'สลิปอัตโนมัติ'));
+
     final tx = TransactionModel(
       id: _uuid.v4(),
       type: slip.suggestedType,
@@ -523,12 +761,7 @@ class AppProvider extends ChangeNotifier {
       accountId: slip.suggestedAccountId,
       toAccountId: toAccId,
       dateTime: slip.transactionDate,
-      note: slip.merchantOrRecipient ??
-          (slip.suggestedType == TransactionType.transfer
-              ? (slip.classificationReason ?? 'โอนระหว่างบัญชี')
-              : (slip.bankName != null
-                  ? 'สลิป ${slip.bankName}'
-                  : 'สลิปอัตโนมัติ')),
+      note: cleanNote,
       merchantName: slip.merchantOrRecipient,
       slipImagePath: slip.imagePath.isEmpty ? null : slip.imagePath,
       slipRefId: slip.slipRefId,
@@ -540,14 +773,15 @@ class AppProvider extends ChangeNotifier {
     await db.upsertTransaction(tx);
     await db.updatePendingSlipStatus(slip.id, SlipStatus.approved);
 
-    // Smart Learning: only learn merchant category rules for real spending
     if (learnMerchantRule &&
         slip.suggestedType == TransactionType.expense &&
         slip.merchantOrRecipient != null &&
-        slip.merchantOrRecipient!.trim().length >= 3 &&
+        slip.merchantOrRecipient!.trim().length >= 2 &&
         slip.suggestedCategoryId != 'cat_other_exp') {
       final kw = slip.merchantOrRecipient!.trim().toLowerCase();
-      final exists = merchantRules.any((r) => r.keyword.toLowerCase() == kw);
+      final exists = merchantRules.any(
+        (r) => !r.isBuiltIn && r.keyword.toLowerCase() == kw,
+      );
       if (!exists) {
         await db.upsertMerchantRule(
           MerchantRuleModel(
@@ -555,11 +789,21 @@ class AppProvider extends ChangeNotifier {
             keyword: slip.merchantOrRecipient!.trim(),
             categoryId: slip.suggestedCategoryId,
             preferredAccountId: slip.suggestedAccountId,
+            isBuiltIn: false,
           ),
         );
       }
     }
+  }
 
+  Future<void> approvePendingSlip(
+    PendingSlipModel slip, {
+    bool learnMerchantRule = true,
+  }) async {
+    await _approvePendingSlipInternal(
+      slip,
+      learnMerchantRule: learnMerchantRule,
+    );
     await reloadAll();
   }
 
@@ -568,10 +812,11 @@ class AppProvider extends ChangeNotifier {
     final items = List<PendingSlipModel>.from(pendingSlips);
     for (final slip in items) {
       if (slip.amount > 0 && !slip.isPossibleDuplicate) {
-        await approvePendingSlip(slip, learnMerchantRule: false);
+        await _approvePendingSlipInternal(slip, learnMerchantRule: false);
         count++;
       }
     }
+    await reloadAll();
     return count;
   }
 

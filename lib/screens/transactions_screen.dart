@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/seed_data.dart';
 import '../l10n/app_strings.dart';
 import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
@@ -21,6 +22,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   String _query = '';
   TransactionType? _typeFilter;
   bool _slipOnly = false;
+  String? _bankCodeFilter;
+  String? _tagFilter;
 
   @override
   void dispose() {
@@ -33,10 +36,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final provider = context.watch<AppProvider>();
     final s = provider.strings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final detectedBanks = provider.detectedBankCodes;
+    final allTags = provider.allUsedTags;
 
     final filtered = provider.transactions.where((tx) {
       if (_typeFilter != null && tx.type != _typeFilter) return false;
       if (_slipOnly && !tx.isAutoDetected) return false;
+      if (_bankCodeFilter != null && tx.bankCode != _bankCodeFilter) {
+        return false;
+      }
+      if (_tagFilter != null &&
+          !AppProvider.parseTags(tx.tags).contains(_tagFilter)) {
+        return false;
+      }
       if (_query.isNotEmpty) {
         final q = _query.toLowerCase();
         final cat = provider.categoryMap[tx.categoryId];
@@ -45,6 +57,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           tx.merchantName ?? '',
           tx.bankName ?? '',
           tx.slipRefId ?? '',
+          tx.tags,
           tx.amount.toStringAsFixed(2),
           cat?.nameTh ?? '',
           cat?.nameEn ?? '',
@@ -53,6 +66,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       }
       return true;
     }).toList();
+
+    final hasExtraFilter = _bankCodeFilter != null || _tagFilter != null;
+    final filteredExpenseSum = filtered
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
 
     // Group by calendar day
     final grouped = <DateTime, List<TransactionModel>>{};
@@ -65,6 +83,25 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.t('รายการทั้งหมด', 'All Activity')),
+        actions: [
+          if (hasExtraFilter)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Text(
+                  AppStrings.formatBaht(
+                    filteredExpenseSum,
+                    hide: provider.hideBalances,
+                    compact: true,
+                  ),
+                  style: AppTheme.numericStyle.copyWith(
+                    fontSize: 13.5,
+                    color: AppColors.expense,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -75,8 +112,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
                 hintText: s.t(
-                  'ค้นหาร้านค้า บันทึก ธนาคาร หรือยอดเงิน...',
-                  'Search merchant, note, bank, amount...',
+                  'ค้นหาร้านค้า #แท็ก บันทึก ธนาคาร หรือยอดเงิน...',
+                  'Search merchant, #tag, note, bank, amount...',
                 ),
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _query.isNotEmpty
@@ -99,10 +136,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               children: [
                 FilterChip(
                   label: Text(s.all),
-                  selected: _typeFilter == null && !_slipOnly,
+                  selected: _typeFilter == null &&
+                      !_slipOnly &&
+                      _bankCodeFilter == null &&
+                      _tagFilter == null,
                   onSelected: (_) => setState(() {
                     _typeFilter = null;
                     _slipOnly = false;
+                    _bankCodeFilter = null;
+                    _tagFilter = null;
                   }),
                 ),
                 const SizedBox(width: 8),
@@ -123,7 +165,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 ),
                 const SizedBox(width: 8),
                 FilterChip(
-                  label: Text(s.t('โอนเงิน', 'Transfer')),
+                  label: Text(s.t('โอนตัวเอง', 'Transfer')),
                   selected: _typeFilter == TransactionType.transfer,
                   onSelected: (v) => setState(
                     () => _typeFilter = v ? TransactionType.transfer : null,
@@ -136,6 +178,29 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   selected: _slipOnly,
                   onSelected: (v) => setState(() => _slipOnly = v),
                 ),
+                // MeowJot-style Bank Filter Chips
+                for (final code in detectedBanks) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text(
+                      SeedData.bankByCode(code)?.shortName ?? code,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    selected: _bankCodeFilter == code,
+                    onSelected: (v) =>
+                        setState(() => _bankCodeFilter = v ? code : null),
+                  ),
+                ],
+                // MeowJot-style #Tag Filter Chips
+                for (final tag in allTags) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text('#$tag', style: const TextStyle(fontSize: 12)),
+                    selected: _tagFilter == tag,
+                    onSelected: (v) =>
+                        setState(() => _tagFilter = v ? tag : null),
+                  ),
+                ],
               ],
             ),
           ),

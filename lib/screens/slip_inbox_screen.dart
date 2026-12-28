@@ -71,15 +71,20 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
       SnackBar(
         duration: const Duration(seconds: 4),
         content: Text(
-          summary.slipsFound > 0
+          summary.autoLoggedCount > 0
               ? s.t(
-                  'พบสลิปใหม่ ${summary.slipsFound} รายการ (ตรวจ ${summary.imagesChecked} รูป, อ่าน QR ${summary.qrDecodedCount})',
-                  'Found ${summary.slipsFound} slip(s) (checked ${summary.imagesChecked}, QR ${summary.qrDecodedCount})',
+                  'จดสลิปอัตโนมัติลงบัญชีแล้ว ${summary.autoLoggedCount} รายการ (Thai OCR ${summary.thaiOcrCount}, QR ${summary.qrDecodedCount})',
+                  'Auto-logged ${summary.autoLoggedCount} slip(s) (Thai OCR ${summary.thaiOcrCount}, QR ${summary.qrDecodedCount})',
                 )
-              : s.t(
-                  'ไม่พบสลิปใหม่ (อัลบั้ม ${summary.albumsFound}, ตรวจ ${summary.imagesChecked} รูป, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
-                  'No new slips (albums ${summary.albumsFound}, checked ${summary.imagesChecked}, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
-                ),
+              : (summary.slipsFound > 0
+                  ? s.t(
+                      'พบสลิปใหม่ ${summary.slipsFound} รายการ (Thai OCR ${summary.thaiOcrCount}, QR ${summary.qrDecodedCount})',
+                      'Found ${summary.slipsFound} slip(s) (Thai OCR ${summary.thaiOcrCount}, QR ${summary.qrDecodedCount})',
+                    )
+                  : s.t(
+                      'ไม่พบสลิปใหม่ (อัลบั้ม ${summary.albumsFound}, ตรวจ ${summary.imagesChecked} รูป, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
+                      'No new slips (albums ${summary.albumsFound}, checked ${summary.imagesChecked}, OCR ${summary.ocrNonEmptyCount}, QR ${summary.qrDecodedCount})$errorHint',
+                    )),
         ),
       ),
     );
@@ -390,8 +395,8 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                             const SizedBox(height: 2),
                             Text(
                               s.t(
-                                'ML Kit OCR + ระบบครอปซูมอ่าน MiniQR ธนาคารไทย',
-                                'ML Kit OCR + Enhanced MiniQR Crop Decoder',
+                                'Offline Thai OCR (Tesseract 5) + MiniQR • จดเข้าบัญชีอัตโนมัติ',
+                                'Offline Thai OCR (Tesseract 5) + MiniQR • Auto-Log',
                               ),
                               style: TextStyle(
                                 color: secondaryText,
@@ -608,8 +613,8 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                               ),
                             Text(
                               s.t(
-                                'ผลล่าสุด (${sum.permissionStateLabel}): อัลบั้ม ${sum.albumsFound} • ตรวจ ${sum.imagesChecked} รูป • อ่าน OCR ${sum.ocrNonEmptyCount} • อ่าน QR ${sum.qrDecodedCount} • เจอสลิป ${sum.slipsFound}',
-                                'Last scan (${sum.permissionStateLabel}): ${sum.albumsFound} albums • ${sum.imagesChecked} checked • ${sum.ocrNonEmptyCount} OCR • ${sum.qrDecodedCount} QR • ${sum.slipsFound} slips',
+                                'ผลล่าสุด (${sum.permissionStateLabel}): อัลบั้ม ${sum.albumsFound} • ตรวจ ${sum.imagesChecked} รูป • Thai OCR ${sum.thaiOcrCount} • QR ${sum.qrDecodedCount} • จดอัตโนมัติ ${sum.autoLoggedCount}',
+                                'Last scan (${sum.permissionStateLabel}): ${sum.albumsFound} albums • ${sum.imagesChecked} checked • Thai OCR ${sum.thaiOcrCount} • QR ${sum.qrDecodedCount} • Auto-logged ${sum.autoLoggedCount}',
                               ),
                               style: TextStyle(
                                   fontSize: 11.5, color: secondaryText),

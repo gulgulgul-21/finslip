@@ -1,19 +1,34 @@
 package com.finslip.finslip
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import com.googlecode.tesseract.android.TessBaseAPI
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
-    private val channelName = "com.finslip/share_intent"
-    private var methodChannel: MethodChannel? = null
+    private val shareChannelName = "com.finslip/share_intent"
+    private val thaiOcrChannelName = "com.finslip/thai_ocr"
+
+    private var shareChannel: MethodChannel? = null
+    private var thaiOcrChannel: MethodChannel? = null
     private var pendingSharedImagePath: String? = null
+
+    private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var tessApi: TessBaseAPI? = null
+    private var tessInitialized = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,8 +43,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-        methodChannel?.setMethodCallHandler { call, result ->
+
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName)
+        shareChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getInitialSharedImage" -> {
                     val path = pendingSharedImagePath
@@ -39,6 +55,112 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        thaiOcrChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, thaiOcrChannelName)
+        thaiOcrChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "recognizeThaiText" -> {
+                    val imagePath = call.argument<String>("imagePath")
+                    if (imagePath.isNullOrBlank()) {
+                        result.success("")
+                        return@setMethodCallHandler
+                    }
+                    ocrExecutor.execute {
+                        val recognized = runThaiOcr(imagePath)
+                        mainHandler.post {
+                            result.success(recognized ?: "")
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        ocrExecutor.execute {
+            try {
+                tessApi?.recycle()
+            } catch (_: Exception) {
+            } finally {
+                tessApi = null
+                tessInitialized = false
+            }
+        }
+        ocrExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    private fun ensureTessInitialized(): TessBaseAPI? {
+        if (tessInitialized && tessApi != null) return tessApi
+        return try {
+            val tessRoot = File(filesDir, "tesseract")
+            val tessDataDir = File(tessRoot, "tessdata")
+            if (!tessDataDir.exists()) tessDataDir.mkdirs()
+
+            copyAssetIfMissing("assets/tessdata/tha.traineddata", File(tessDataDir, "tha.traineddata"))
+            copyAssetIfMissing("assets/tessdata/eng.traineddata", File(tessDataDir, "eng.traineddata"))
+
+            val api = TessBaseAPI()
+            val ok = api.init(tessRoot.absolutePath, "tha+eng")
+            if (!ok) {
+                api.recycle()
+                return null
+            }
+            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+            tessApi = api
+            tessInitialized = true
+            api
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun copyAssetIfMissing(flutterAssetPath: String, destFile: File) {
+        if (destFile.exists() && destFile.length() > 100_000L) return
+        val loader = FlutterInjector.instance().flutterLoader()
+        val lookupKey = loader.getLookupKeyForAsset(flutterAssetPath)
+        assets.open(lookupKey).use { input ->
+            FileOutputStream(destFile).use { output ->
+                input.copyTo(output)
+            }
+        }
+    }
+
+    private fun runThaiOcr(imagePath: String): String? {
+        val file = File(imagePath)
+        if (!file.exists()) return null
+
+        val api = ensureTessInitialized() ?: return null
+        var bitmap: Bitmap? = null
+        return try {
+            bitmap = decodeScaledBitmap(imagePath, maxWidth = 1400) ?: return null
+            api.setImage(bitmap)
+            val text = api.utF8Text
+            api.clear()
+            text
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap?.recycle()
+        }
+    }
+
+    private fun decodeScaledBitmap(path: String, maxWidth: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= maxWidth) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(path, decodeOpts)
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -52,8 +174,8 @@ class MainActivity : FlutterFragmentActivity() {
             if (uri != null) {
                 val copiedPath = copyUriToCache(uri)
                 if (copiedPath != null) {
-                    if (methodChannel != null) {
-                        methodChannel?.invokeMethod("onSharedImage", copiedPath)
+                    if (shareChannel != null) {
+                        shareChannel?.invokeMethod("onSharedImage", copiedPath)
                     } else {
                         pendingSharedImagePath = copiedPath
                     }

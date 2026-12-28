@@ -13,7 +13,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 2;
+  static const _dbVersion = 3;
 
   Database? _db;
   final String? customPath;
@@ -47,6 +47,19 @@ class DatabaseHelper {
       await _safeAddColumn(db, 'accounts', 'account_last4 TEXT');
       await _safeAddColumn(db, 'pending_slips', 'suggested_to_account_id TEXT');
       await _safeAddColumn(db, 'pending_slips', 'classification_reason TEXT');
+    }
+    if (oldVersion < 3) {
+      // Refresh built-in Thai + English merchant rules while preserving custom user rules
+      await db.delete('merchant_rules', where: 'is_built_in = 1');
+      final batch = db.batch();
+      for (final rule in SeedData.defaultMerchantRules()) {
+        batch.insert(
+          'merchant_rules',
+          rule.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await batch.commit(noResult: true);
     }
   }
 
@@ -291,6 +304,27 @@ class DatabaseHelper {
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  /// Bulk-updates category (and optionally type) for all past transactions matching a merchant name.
+  Future<int> bulkUpdateTransactionsByMerchant({
+    required String merchantName,
+    required String categoryId,
+    TransactionType? type,
+  }) async {
+    final clean = merchantName.trim();
+    if (clean.isEmpty) return 0;
+    final db = await database;
+    final values = <String, Object?>{'category_id': categoryId};
+    if (type != null) {
+      values['type'] = type.name;
+    }
+    return db.update(
+      'transactions',
+      values,
+      where: 'LOWER(TRIM(merchant_name)) = LOWER(?)',
+      whereArgs: [clean],
+    );
   }
 
   // --- Budgets ---
