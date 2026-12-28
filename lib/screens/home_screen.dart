@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/budget_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/slip_image_viewer.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_edit_transaction_screen.dart';
+import 'settings_screen.dart';
 import 'slip_inbox_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -19,6 +22,75 @@ class HomeScreen extends StatelessWidget {
     required this.onOpenPlanningTab,
   });
 
+  void _showQuickBudgetSheet(
+    BuildContext context,
+    AppProvider provider,
+    BudgetModel? existing,
+  ) {
+    final s = provider.strings;
+    final ctrl = TextEditingController(
+      text: existing != null ? existing.monthlyLimit.toStringAsFixed(0) : '',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          8,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.t('งบประมาณรายเดือน', 'Monthly Budget'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              style: AppTheme.numericStyle.copyWith(fontSize: 20),
+              decoration: InputDecoration(
+                labelText: s.t('วงเงินต่อเดือน (บาท)', 'Monthly Limit (THB)'),
+                prefixText: '฿ ',
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () async {
+                  final amt = double.tryParse(
+                    ctrl.text.replaceAll(',', '').trim(),
+                  );
+                  if (amt == null || amt <= 0) return;
+                  await provider.saveBudget(
+                    BudgetModel(
+                      id: existing?.id ?? const Uuid().v4(),
+                      categoryId: null,
+                      monthlyLimit: amt,
+                      isActive: true,
+                    ),
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: Text(s.save),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -27,9 +99,10 @@ class HomeScreen extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final secondaryText =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
-    final subtleSurface =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.lightSurfaceElevated;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final mint = BentoCardColors.mint(isDark);
+    final incomeColor = AppColors.incomeColor(isDark);
+    final expenseColor = AppColors.expenseColor(isDark);
 
     final monthIncome = provider.incomeForMonth(provider.selectedMonth);
     final monthExpense = provider.expenseForMonth(provider.selectedMonth);
@@ -40,6 +113,15 @@ class HomeScreen extends StatelessWidget {
     final overallBudget = provider.budgets
         .where((b) => b.categoryId == null && b.isActive)
         .firstOrNull;
+    final budgetSpent = overallBudget != null
+        ? provider.spentForBudget(overallBudget, provider.selectedMonth)
+        : 0.0;
+    final budgetRemaining =
+        overallBudget != null ? overallBudget.monthlyLimit - budgetSpent : 0.0;
+    final budgetRatio =
+        (overallBudget != null && overallBudget.monthlyLimit > 0)
+            ? (budgetSpent / overallBudget.monthlyLimit)
+            : 0.0;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -49,144 +131,277 @@ class HomeScreen extends StatelessWidget {
         }
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 124),
         children: [
-          // Clean Minimal Header
+          // Clean Bento Header with Circular Action Pills
           Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Money Track',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Money Track',
+                      style: AppTheme.heroNumericStyle(
+                        fontSize: 22,
+                        letterSpacing: -0.6,
+                      ),
                     ),
-                  ),
-                  Text(
-                    provider.formatCycleLabel(provider.selectedMonth),
-                    style: TextStyle(fontSize: 12.5, color: secondaryText),
-                  ),
-                ],
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: s.t('รอบเดือนก่อนหน้า', 'Previous Period'),
-                onPressed: () => provider.changeMonth(-1),
-                icon: const Icon(Icons.chevron_left_rounded, size: 22),
-              ),
-              IconButton(
-                tooltip: s.t('รอบเดือนถัดไป', 'Next Period'),
-                onPressed: () => provider.changeMonth(1),
-                icon: const Icon(Icons.chevron_right_rounded, size: 22),
-              ),
-              IconButton(
-                tooltip: s.t('ซ่อน/แสดงยอดเงิน', 'Toggle Privacy'),
-                onPressed: provider.toggleHideBalances,
-                icon: Icon(
-                  provider.hideBalances
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 20,
+                    const SizedBox(height: 1),
+                    Text(
+                      provider.formatCycleLabel(provider.selectedMonth),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: secondaryText,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              _BentoCircleAction(
+                icon: Icons.chevron_left_rounded,
+                tooltip: s.t('รอบเดือนก่อนหน้า', 'Previous Period'),
+                onTap: () => provider.changeMonth(-1),
+              ),
+              const SizedBox(width: 6),
+              _BentoCircleAction(
+                icon: Icons.chevron_right_rounded,
+                tooltip: s.t('รอบเดือนถัดไป', 'Next Period'),
+                onTap: () => provider.changeMonth(1),
+              ),
+              const SizedBox(width: 6),
+              _BentoCircleAction(
+                icon: provider.hideBalances
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                tooltip: s.t('ซ่อน/แสดงยอดเงิน', 'Toggle Privacy'),
+                onTap: provider.toggleHideBalances,
+              ),
+              const SizedBox(width: 6),
+              _BentoCircleAction(
+                icon: Icons.tune_rounded,
+                tooltip: s.navSettings,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  );
+                },
               ),
             ],
           ),
 
           const SizedBox(height: 16),
 
-          // Pure Minimal Balance Card (No Green-Black Gradient)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        s.totalBalance,
-                        style: TextStyle(
-                          color: secondaryText,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
+          // 1) HERO MINT CARD (#c6ea9f / text #1b3b24, border-radius 24px)
+          // Shows Net Balance, Total Income, Total Expense & Budget Remaining
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: mint.bg,
+              borderRadius: BorderRadius.circular(AppTheme.heroRadius),
+              border: Border.all(color: mint.border, width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top Row: Net Balance Label + Cycle Net Pill
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      s.t('ยอดคงเหลือสุทธิ', 'Net Balance'),
+                      style: TextStyle(
+                        color: mint.subInk,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: subtleSurface,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '${s.netCashflow}: ${AppStrings.formatBaht(netCashflow, hide: provider.hideBalances, showSign: true, compact: true)}',
-                          style: AppTheme.numericStyle.copyWith(
-                            fontSize: 11.5,
-                            color: netCashflow >= 0
-                                ? AppColors.income
-                                : AppColors.expense,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    AppStrings.formatBaht(
-                      provider.totalNetWorth,
-                      hide: provider.hideBalances,
                     ),
-                    style: AppTheme.numericStyle.copyWith(
-                      fontSize: 34,
-                      letterSpacing: -1.0,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: mint.pillBg,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${s.t('รอบนี้', 'Cycle')} ${AppStrings.formatBaht(netCashflow, hide: provider.hideBalances, showSign: true, compact: true)}',
+                        style: AppTheme.numericStyle.copyWith(
+                          fontSize: 11.5,
+                          color: netCashflow >= 0 ? incomeColor : expenseColor,
+                        ),
+                      ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+
+                // Hero Balance Amount (SF Pro Rounded + tabular-nums)
+                Text(
+                  AppStrings.formatBaht(
+                    provider.totalNetWorth,
+                    hide: provider.hideBalances,
                   ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MinimalStatTile(
-                          label: s.income,
-                          amount: AppStrings.formatBaht(
-                            monthIncome,
-                            hide: provider.hideBalances,
-                            compact: true,
-                          ),
-                          icon: Icons.south_west_rounded,
-                          color: AppColors.income,
-                          bgColor: subtleSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _MinimalStatTile(
-                          label: s.expense,
-                          amount: AppStrings.formatBaht(
-                            monthExpense,
-                            hide: provider.hideBalances,
-                            compact: true,
-                          ),
-                          icon: Icons.north_east_rounded,
-                          color: AppColors.expense,
-                          bgColor: subtleSurface,
-                        ),
-                      ),
-                    ],
+                  style: AppTheme.heroNumericStyle(
+                    fontSize: 36,
+                    color: mint.ink,
+                    letterSpacing: -1.1,
                   ),
-                ],
-              ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Income & Expense Frosted Bento Pills
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MintStatPill(
+                        label: s.t('รายรับรวม', 'Income'),
+                        amount: AppStrings.formatBaht(
+                          monthIncome,
+                          hide: provider.hideBalances,
+                          showSign: true,
+                          compact: true,
+                        ),
+                        icon: Icons.south_west_rounded,
+                        accentColor: incomeColor,
+                        bgColor: mint.pillBg,
+                        labelColor: mint.subInk,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MintStatPill(
+                        label: s.t('รายจ่ายรวม', 'Expense'),
+                        amount: AppStrings.formatBaht(
+                          monthExpense > 0 ? -monthExpense : 0,
+                          hide: provider.hideBalances,
+                          showSign: monthExpense > 0,
+                          compact: true,
+                        ),
+                        icon: Icons.north_east_rounded,
+                        accentColor: expenseColor,
+                        bgColor: mint.pillBg,
+                        labelColor: mint.subInk,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                // Integrated Budget Remaining Strip inside Hero Mint Card
+                InkWell(
+                  onTap: () => _showQuickBudgetSheet(
+                    context,
+                    provider,
+                    overallBudget,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: mint.pillBg,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: overallBudget == null
+                        ? Row(
+                            children: [
+                              Icon(
+                                Icons.pie_chart_outline_rounded,
+                                size: 17,
+                                color: mint.ink,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  s.t('งบประมาณคงเหลือ', 'Budget Remaining'),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: mint.ink,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                s.t('ตั้งงบ', 'Set'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: mint.subInk,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: mint.subInk,
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      budgetRemaining >= 0
+                                          ? '${s.t('งบประมาณคงเหลือ', 'Budget left')} ${AppStrings.formatBaht(budgetRemaining, hide: provider.hideBalances, compact: true)}'
+                                          : '${s.t('เกินงบ', 'Over budget')} ${AppStrings.formatBaht(budgetRemaining.abs(), hide: provider.hideBalances, compact: true)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTheme.numericStyle.copyWith(
+                                        fontSize: 12.5,
+                                        color: budgetRemaining >= 0
+                                            ? mint.ink
+                                            : expenseColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${(budgetRatio * 100).clamp(0, 999).round()}% · ${AppStrings.formatBaht(overallBudget.monthlyLimit, hide: provider.hideBalances, compact: true)}',
+                                    style: AppTheme.numericStyle.copyWith(
+                                      fontSize: 11.5,
+                                      color: mint.subInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: LinearProgressIndicator(
+                                  value: budgetRatio.clamp(0.0, 1.0),
+                                  minHeight: 6.5,
+                                  color: budgetRatio >= 1.0
+                                      ? expenseColor
+                                      : (budgetRatio >= 0.8
+                                          ? AppColors.warning
+                                          : mint.accent),
+                                  backgroundColor: mint.track,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ],
             ),
           ),
 
           const SizedBox(height: 14),
 
-          // Sleek Minimal Single-Line Slip Sync Bar
+          // Sleek Single-Line Slip Sync Pill Card
           Builder(
             builder: (_) {
               final sum = provider.lastScanSummary;
@@ -208,7 +423,7 @@ class HomeScreen extends StatelessWidget {
                 label = s.t('เพิ่มสลิปใหม่ +$autoLogged รายการ',
                     '+$autoLogged new slip(s)');
                 icon = Icons.check_circle_rounded;
-                iconColor = AppColors.income;
+                iconColor = incomeColor;
               } else {
                 label = s.t('ซิงค์สลิป', 'Slip Sync');
               }
@@ -220,17 +435,19 @@ class HomeScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const SlipInboxScreen()),
                   );
                 },
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppTheme.cardRadius),
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color:
                         isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppTheme.cardRadius),
                     border: Border.all(
                       color: pendingCount > 0
-                          ? theme.colorScheme.primary
+                          ? (isDark
+                              ? AppColors.mintBgLight
+                              : AppColors.mintInkLight)
                           : borderColor,
                       width: pendingCount > 0 ? 1.3 : 1,
                     ),
@@ -274,103 +491,16 @@ class HomeScreen extends StatelessWidget {
             },
           ),
 
-          // Monthly Budget Snapshot
-          if (overallBudget != null) ...[
-            const SizedBox(height: 16),
-            GestureDetector(
-              onTap: onOpenPlanningTab,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Builder(
-                    builder: (_) {
-                      final spent = provider.spentForBudget(
-                        overallBudget,
-                        provider.selectedMonth,
-                      );
-                      final ratio = overallBudget.monthlyLimit > 0
-                          ? (spent / overallBudget.monthlyLimit)
-                          : 0.0;
-                      final pct = (ratio * 100).clamp(0, 999).round();
-                      final barColor = ratio >= 1.0
-                          ? AppColors.expense
-                          : (ratio >= 0.8
-                              ? AppColors.warning
-                              : theme.colorScheme.primary);
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                s.t('งบประมาณ', 'Budget'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              Text(
-                                '$pct%',
-                                style: AppTheme.numericStyle.copyWith(
-                                  color: barColor,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: LinearProgressIndicator(
-                              value: ratio.clamp(0.0, 1.0),
-                              minHeight: 7,
-                              color: barColor,
-                              backgroundColor: subtleSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                AppStrings.formatBaht(spent,
-                                    hide: provider.hideBalances, compact: true),
-                                style: TextStyle(
-                                    fontSize: 12, color: secondaryText),
-                              ),
-                              Text(
-                                AppStrings.formatBaht(
-                                    overallBudget.monthlyLimit,
-                                    hide: provider.hideBalances,
-                                    compact: true),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: secondaryText,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
+          const SizedBox(height: 18),
 
-          const SizedBox(height: 20),
-
-          // Recent Transactions
+          // Recent Transactions Section
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 s.recentTransactions,
                 style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
               ),
               TextButton(
                 onPressed: onOpenTransactionsTab,
@@ -383,7 +513,8 @@ class HomeScreen extends StatelessWidget {
           if (recentTx.isEmpty)
             Card(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                 child: Column(
                   children: [
                     Icon(
@@ -399,9 +530,7 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: () => provider.loadDemoData(),
-                      child: Text(
-                        s.t('โหลดตัวอย่าง', 'Load Demo'),
-                      ),
+                      child: Text(s.t('โหลดตัวอย่าง', 'Load Demo')),
                     ),
                   ],
                 ),
@@ -440,7 +569,7 @@ class HomeScreen extends StatelessWidget {
                           : null,
                     ),
                     if (i < recentTx.length - 1)
-                      const Divider(height: 1, indent: 70, endIndent: 14),
+                      const Divider(height: 1, indent: 70, endIndent: 16),
                   ],
                 ],
               ),
@@ -451,29 +580,73 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _MinimalStatTile extends StatelessWidget {
-  final String label;
-  final String amount;
+class _BentoCircleAction extends StatelessWidget {
   final IconData icon;
-  final Color color;
-  final Color bgColor;
+  final String tooltip;
+  final VoidCallback onTap;
 
-  const _MinimalStatTile({
-    required this.label,
-    required this.amount,
+  const _BentoCircleAction({
     required this.icon,
-    required this.color,
-    required this.bgColor,
+    required this.tooltip,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+          ),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              icon,
+              size: 19,
+              color: isDark
+                  ? AppColors.darkTextPrimary
+                  : AppColors.lightTextPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MintStatPill extends StatelessWidget {
+  final String label;
+  final String amount;
+  final IconData icon;
+  final Color accentColor;
+  final Color bgColor;
+  final Color labelColor;
+
+  const _MintStatPill({
+    required this.label,
+    required this.amount,
+    required this.icon,
+    required this.accentColor,
+    required this.bgColor,
+    required this.labelColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
@@ -481,10 +654,10 @@ class _MinimalStatTile extends StatelessWidget {
             width: 28,
             height: 28,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(8),
+              color: accentColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, color: color, size: 15),
+            child: Icon(icon, color: accentColor, size: 15),
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -495,16 +668,18 @@ class _MinimalStatTile extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 11,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.lightTextSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
                   ),
                 ),
                 Text(
                   amount,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.numericStyle.copyWith(fontSize: 14),
+                  style: AppTheme.numericStyle.copyWith(
+                    fontSize: 14.5,
+                    color: accentColor,
+                  ),
                 ),
               ],
             ),

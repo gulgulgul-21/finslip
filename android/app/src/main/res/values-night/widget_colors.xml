@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg_outer">#0C110E</color>
+    <color name="widget_border">#232F28</color>
+    <color name="widget_card_surface">#141B17</color>
+    <color name="widget_mint_bg">#1A3021</color>
+    <color name="widget_mint_ink">#D9F4BC</color>
+    <color name="widget_mint_sub">#9CC58A</color>
+    <color name="widget_pill_bg">#102016</color>
+    <color name="widget_text_primary">#F2F5F0</color>
+    <color name="widget_text_secondary">#93A397</color>
+    <color name="widget_income_text">#4ADE80</color>
+    <color name="widget_expense_text">#F87171</color>
+    <color name="widget_progress_track">#1D2721</color>
+    <color name="widget_progress_fill">#8BE06C</color>
+</resources>

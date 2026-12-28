@@ -362,21 +362,21 @@ class BillTodoTab extends StatelessWidget {
     final remaining = (totalDue - totalPaid).clamp(0.0, double.infinity);
     final progress = totalDue > 0 ? (totalPaid / totalDue).clamp(0.0, 1.0) : 0.0;
 
-    // Warm peach hero card matching reference Image 3
-    final cardBg = isDark ? const Color(0xFF2B211C) : const Color(0xFFFADBC2);
-    final cardText = isDark ? const Color(0xFFFDE6D2) : const Color(0xFF5A2510);
-    final cardSub = isDark ? const Color(0xFFD6A88A) : const Color(0xFF8C4C2D);
-    final pillBg = isDark ? const Color(0xFF3E2F28) : Colors.white.withValues(alpha: 0.78);
+    // 3) Hero Warm Peach Card (Bento Pastel Light & Dark tokens)
+    final peach = BentoCardColors.peach(isDark);
+    final incomeColor = AppColors.incomeColor(isDark);
+    final accentBlue = AppColors.transferColor(isDark);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 124),
       children: [
-        // Warm Peach Summary Card (like reference image 3)
+        // Hero Warm Peach Summary Card (border-radius 24px)
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(22),
+            color: peach.bg,
+            borderRadius: BorderRadius.circular(AppTheme.heroRadius),
+            border: Border.all(color: peach.border, width: 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -392,7 +392,7 @@ class BillTodoTab extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: cardSub,
+                        color: peach.subInk,
                       ),
                     ),
                   ),
@@ -402,7 +402,7 @@ class BillTodoTab extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: pillBg,
+                      color: peach.pillBg,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -411,7 +411,7 @@ class BillTodoTab extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: cardText,
+                        color: peach.ink,
                       ),
                     ),
                   ),
@@ -424,10 +424,10 @@ class BillTodoTab extends StatelessWidget {
                   hide: provider.hideBalances,
                   compact: true,
                 ),
-                style: AppTheme.numericStyle.copyWith(
-                  fontSize: 32,
-                  color: cardText,
-                  letterSpacing: -0.8,
+                style: AppTheme.heroNumericStyle(
+                  fontSize: 34,
+                  color: peach.ink,
+                  letterSpacing: -0.9,
                 ),
               ),
               const SizedBox(height: 12),
@@ -436,8 +436,8 @@ class BillTodoTab extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 7,
-                  color: isDark ? const Color(0xFFFB923C) : const Color(0xFF8C3B1A),
-                  backgroundColor: Colors.white.withValues(alpha: isDark ? 0.14 : 0.65),
+                  color: peach.accent,
+                  backgroundColor: peach.track,
                 ),
               ),
               const SizedBox(height: 14),
@@ -449,7 +449,7 @@ class BillTodoTab extends StatelessWidget {
                       children: [
                         Text(
                           s.t('จ่ายแล้วเดือนนี้', 'Paid'),
-                          style: TextStyle(fontSize: 11.5, color: cardSub),
+                          style: TextStyle(fontSize: 11.5, color: peach.subInk),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -459,8 +459,8 @@ class BillTodoTab extends StatelessWidget {
                             compact: true,
                           ),
                           style: AppTheme.numericStyle.copyWith(
-                            fontSize: 16,
-                            color: cardText,
+                            fontSize: 16.5,
+                            color: peach.ink,
                           ),
                         ),
                       ],
@@ -472,7 +472,7 @@ class BillTodoTab extends StatelessWidget {
                       children: [
                         Text(
                           s.t('คงเหลือที่ต้องจ่าย', 'Remaining'),
-                          style: TextStyle(fontSize: 11.5, color: cardSub),
+                          style: TextStyle(fontSize: 11.5, color: peach.subInk),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -482,8 +482,8 @@ class BillTodoTab extends StatelessWidget {
                             compact: true,
                           ),
                           style: AppTheme.numericStyle.copyWith(
-                            fontSize: 16,
-                            color: cardText,
+                            fontSize: 16.5,
+                            color: peach.ink,
                           ),
                         ),
                       ],
@@ -533,11 +533,14 @@ class BillTodoTab extends StatelessWidget {
               onPressed: () => _showAddOrEditTodo(context),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
+                  horizontal: 13,
+                  vertical: 8,
                 ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
               icon: const Icon(Icons.add_rounded, size: 16),
               label: Text(
@@ -587,11 +590,11 @@ class BillTodoTab extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppTheme.cardRadius),
                   onTap: () => _showAddOrEditTodo(context, existing: todo),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: 15,
                       vertical: 14,
                     ),
                     child: Row(
@@ -606,12 +609,10 @@ class BillTodoTab extends StatelessWidget {
                             height: 26,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: isPaid
-                                  ? AppColors.income
-                                  : Colors.transparent,
+                              color: isPaid ? incomeColor : Colors.transparent,
                               border: Border.all(
                                 color: isPaid
-                                    ? AppColors.income
+                                    ? incomeColor
                                     : secondaryText.withValues(alpha: 0.6),
                                 width: 2,
                               ),
@@ -652,11 +653,12 @@ class BillTodoTab extends StatelessWidget {
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
-                                        vertical: 2,
+                                        vertical: 2.5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF3B82F6)
-                                            .withValues(alpha: 0.14),
+                                        color: accentBlue.withValues(
+                                          alpha: isDark ? 0.20 : 0.12,
+                                        ),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
@@ -664,10 +666,10 @@ class BillTodoTab extends StatelessWidget {
                                           'ผ่อน $paidInst/${todo.totalInstallments} เดือน',
                                           '$paidInst/${todo.totalInstallments} mo',
                                         ),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF2563EB),
+                                          color: accentBlue,
                                         ),
                                       ),
                                     ),
@@ -688,10 +690,11 @@ class BillTodoTab extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(4),
                                   child: LinearProgressIndicator(
                                     value: instRatio,
-                                    minHeight: 4,
-                                    color: const Color(0xFF2563EB),
-                                    backgroundColor: const Color(0xFF3B82F6)
-                                        .withValues(alpha: 0.14),
+                                    minHeight: 4.5,
+                                    color: accentBlue,
+                                    backgroundColor: accentBlue.withValues(
+                                      alpha: isDark ? 0.18 : 0.14,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -702,18 +705,18 @@ class BillTodoTab extends StatelessWidget {
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.link_rounded,
                                       size: 13,
-                                      color: AppColors.income,
+                                      color: incomeColor,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
                                       s.t('ผูกสลิปแล้ว', 'Linked to slip'),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.income,
+                                        color: incomeColor,
                                       ),
                                     ),
                                   ],
@@ -732,17 +735,18 @@ class BillTodoTab extends StatelessWidget {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.income
-                                          .withValues(alpha: 0.12),
+                                      color: incomeColor.withValues(
+                                        alpha: isDark ? 0.18 : 0.12,
+                                      ),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       s.t('พบสลิปตรงยอด · ผูกเลย',
                                           'Slip found · Link'),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.income,
+                                        color: incomeColor,
                                       ),
                                     ),
                                   ),

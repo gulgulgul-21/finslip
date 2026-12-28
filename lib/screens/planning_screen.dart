@@ -10,6 +10,7 @@ import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
 import 'bill_todo_tab.dart';
+import 'settings_screen.dart';
 
 class PlanningScreen extends StatelessWidget {
   const PlanningScreen({super.key});
@@ -18,12 +19,40 @@ class PlanningScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
     final s = provider.strings;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(s.t('To-Do & แผนการเงิน', 'To-Do & Planning')),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Material(
+                color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                  ),
+                ),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    );
+                  },
+                  child: const SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Icon(Icons.tune_rounded, size: 19),
+                  ),
+                ),
+              ),
+            ),
+          ],
           bottom: TabBar(
             tabs: [
               const Tab(text: 'To-Do'),

@@ -35,7 +35,7 @@ class TransactionTile extends StatelessWidget {
     final isTransfer = transaction.type == TransactionType.transfer;
 
     final Color badgeColor = isTransfer
-        ? AppColors.transfer
+        ? AppColors.transferColor(isDark)
         : Color(cat?.colorValue ?? 0xFF18181B);
 
     final IconData iconData = isTransfer
@@ -43,8 +43,10 @@ class TransactionTile extends StatelessWidget {
         : AppIcons.fromKey(cat?.iconKey ?? 'other_expense');
 
     final Color amountColor = isIncome
-        ? AppColors.income
-        : (isTransfer ? AppColors.transfer : theme.colorScheme.onSurface);
+        ? AppColors.incomeColor(isDark)
+        : (isTransfer
+            ? AppColors.transferColor(isDark)
+            : theme.colorScheme.onSurface);
 
     final catName = cat?.displayName(provider.isThai) ?? s.expense;
     final merchant = transaction.merchantName?.trim() ?? '';

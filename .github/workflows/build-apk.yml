@@ -79,24 +79,25 @@ jobs:
           fi
 
           cat << 'EOF' | sed 's/^          //' > release-notes.md
-          ### Money Track v2.2.0 — Home Widget, Trip Folders, Bill To-Do & New Icon
-          - **Android Home Screen Widget (4×2)**: แสดงยอดคงเหลือสุทธิ รับ/จ่าย รายการล่าสุด 3 รายการ และแถบงบประมาณบนหน้าจอโฮมได้ทันที (อัปเดตอัตโนมัติตามข้อมูลในแอป)
-          - **ไอคอนแอปใหม่**: กระเป๋าสตางค์ 3D-Matte + เหรียญทองบนพื้นไล่เฉดเขียวอ่อน-มรกต พร้อมรองรับ Android Adaptive Icon
-          - **โฟลเดอร์รวมยอด (Summary Folders)**: สร้างโฟลเดอร์แยกตามทริปหรืออีเวนต์ (เช่น ตรัง, เชียงใหม่, ญี่ปุ่น) เลือกรายการ/สลิปเข้าโฟลเดอร์ทีละหลายใบ และดูยอดจ่ายรวมได้ทันทีในหน้าวิเคราะห์
-          - **To-Do รายจ่ายประจำ & ผ่อนชำระรายเดือน + ซิงค์สลิปป้องกันหักยอดซ้ำ**:
-            - การ์ดสรุปยอดต้องจ่าย / จ่ายแล้ว / คงเหลือรายเดือน
-            - รองรับทั้งรายจ่ายประจำทุกเดือนและรายการผ่อนชำระเป็นงวด (เช่น `ผ่อน 2/6 เดือน · เหลือ ฿920`)
-            - จับคู่และผูกกับสลิปที่ตรงยอดอัตโนมัติ (หรือเลือกผูกสลิปที่มีอยู่ตอนติ๊กจ่าย) เพื่อไม่ให้หักรายรับซ้ำ 2 ครั้ง
+          ### Money Track v2.3.0 — Bento Pastel Design System (Light & Dark Mode)
+          - **โทนสี Bento Pastel รองรับทั้ง Light Mode & Dark Mode อัตโนมัติ**: พื้นหลัง off-white (`#f6f7f4`) และ Dark Mode (`#0c110e`) ปรับตามระบบมือถืออัตโนมัติ (หรือเลือกเองได้ในตั้งค่า)
+          - **ฟอนต์โค้งมน + ตัวเลข `tabular-nums`**: ติดตั้งชุดฟอนต์ออฟไลน์สไตล์ SF Pro Rounded / SF Pro Text (`NunitoRounded` + `IBMPlexSansThai`) พร้อมตัวเลขจัดเรียงคอลัมน์ตรงกันทุกหน้าจอ
+          - **การ์ดหลัก 3 สีโค้งมน (`22–24px`)**:
+            - **Hero Mint Card (`#c6ea9f` / ข้อความ `#1b3b24`)** หน้าหลัก: แสดงยอดคงเหลือสุทธิ, รายรับรวม, รายจ่ายรวม และแถบงบประมาณคงเหลือในใบเดียว (แตะเพื่อตั้ง/แก้งบได้ทันที)
+            - **Hero Sky Blue Card (`#d7ebff`)** หน้าวิเคราะห์: กราฟแท่งแคปซูล `YOUR DAILY RHYTHM` สลับดูรายวัน / รายเดือน และแตะเลือกวันได้ทันที พร้อมการ์ด `MONTHLY SPENDING`
+            - **Hero Warm Peach Card (`#fad8be`)** หน้า To-Do: สรุปรายจ่ายประจำและผ่อนชำระรายเดือน พร้อมซิงค์สลิปไม่หักยอดซ้ำ
+          - **Floating Pill Bottom Navigation**: แถบนำทางลอยทรงแคปซูลพร้อมไฮไลต์สี Mint และปุ่ม `+` วงกลมตรงกลาง
+          - **Android Widget รองรับ Dark Mode**: วิดเจ็ตหน้าจอโฮม 4×2 ปรับสีตามโหมดมืด/สว่างของเครื่องอัตโนมัติ
 
-          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับ v2.0.0 / v2.1.0 ได้ทันที ข้อมูลไม่หาย)
-          - **มือถือ Android 64-bit (แนะนำ):** `MoneyTrack-v2.2.0-arm64-v8a.apk`
-          - **มือถือ Android รุ่นเก่า 32-bit:** `MoneyTrack-v2.2.0-armeabi-v7a.apk`
+          ### ดาวน์โหลดและติดตั้งบน Android (อัปเดตทับ v2.0.0–v2.2.0 ได้ทันที ข้อมูลไม่หาย)
+          - **มือถือ Android 64-bit (แนะนำ):** `MoneyTrack-v2.3.0-arm64-v8a.apk`
+          - **มือถือ Android รุ่นเก่า 32-bit:** `MoneyTrack-v2.3.0-armeabi-v7a.apk`
           EOF
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             gh release create "$RELEASE_TAG" release-apks/*.apk \
-              --title "Money Track $RELEASE_TAG — Widget, Folders & Bill To-Do" \
+              --title "Money Track $RELEASE_TAG — Bento Pastel UI (Light & Dark)" \
               --notes-file release-notes.md
           fi

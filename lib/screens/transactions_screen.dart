@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/slip_image_viewer.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_edit_transaction_screen.dart';
+import 'settings_screen.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({super.key});
@@ -87,7 +88,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           if (hasExtraFilter)
             Center(
               child: Padding(
-                padding: const EdgeInsets.only(right: 16),
+                padding: const EdgeInsets.only(right: 10),
                 child: Text(
                   AppStrings.formatBaht(
                     filteredExpenseSum,
@@ -96,11 +97,36 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ),
                   style: AppTheme.numericStyle.copyWith(
                     fontSize: 13.5,
-                    color: AppColors.expense,
+                    color: AppColors.expenseColor(isDark),
                   ),
                 ),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Material(
+              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              shape: CircleBorder(
+                side: BorderSide(
+                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                ),
+              ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  );
+                },
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Icon(Icons.tune_rounded, size: 19),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
       body: Column(
@@ -216,7 +242,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 124),
                     itemCount: sortedDays.length,
                     itemBuilder: (context, dayIndex) {
                       final day = sortedDays[dayIndex];
@@ -259,8 +285,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                   style: AppTheme.numericStyle.copyWith(
                                     fontSize: 12.5,
                                     color: dayNet >= 0
-                                        ? AppColors.income
-                                        : AppColors.expense,
+                                        ? AppColors.incomeColor(isDark)
+                                        : AppColors.expenseColor(isDark),
                                   ),
                                 ),
                               ],
@@ -277,9 +303,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                       alignment: Alignment.centerRight,
                                       padding: const EdgeInsets.only(right: 20),
                                       decoration: BoxDecoration(
-                                        color: AppColors.expense
+                                        color: AppColors.expenseColor(isDark)
                                             .withValues(alpha: 0.9),
-                                        borderRadius: BorderRadius.circular(18),
+                                        borderRadius: BorderRadius.circular(
+                                            AppTheme.cardRadius),
                                       ),
                                       child: const Icon(
                                         Icons.delete_outline_rounded,

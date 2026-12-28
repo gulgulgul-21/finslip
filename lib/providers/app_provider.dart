@@ -53,7 +53,7 @@ class AppProvider extends ChangeNotifier {
   DeviceScanSummary? lastScanSummary;
   List<DeviceAlbumInfo> deviceAlbums = [];
 
-  ThemeMode themeMode = ThemeMode.light;
+  ThemeMode themeMode = ThemeMode.system;
   bool isThai = true;
   bool hideBalances = false;
   bool autoScanOnOpen = true;
@@ -129,7 +129,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
-    final themeIndex = prefs.getInt('theme_mode_v2') ?? ThemeMode.light.index;
+    final themeIndex = prefs.getInt('theme_mode_v3') ?? ThemeMode.system.index;
     themeMode =
         ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
     isThai = prefs.getBool('is_thai') ?? true;
@@ -224,7 +224,7 @@ class AppProvider extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('theme_mode_v2', mode.index);
+    await prefs.setInt('theme_mode_v3', mode.index);
     notifyListeners();
   }
 

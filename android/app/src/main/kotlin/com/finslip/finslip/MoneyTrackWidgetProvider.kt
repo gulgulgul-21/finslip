@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 
@@ -52,7 +51,9 @@ class MoneyTrackWidgetProvider : AppWidgetProvider() {
             val isPositive = prefs.getBoolean("isNetPositive", true)
             views.setTextColor(
                 R.id.widget_net_amount,
-                Color.parseColor(if (isPositive) "#15803D" else "#C83226")
+                context.getColor(
+                    if (isPositive) R.color.widget_mint_ink else R.color.widget_expense_text
+                )
             )
 
             views.setTextViewText(R.id.widget_income_pill, prefs.getString("incomeText", "รับ +฿0"))

@@ -21,7 +21,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="สรุปรายรับ-รายจ่าย"
-            android:textColor="#18181B"
+            android:textColor="@color/widget_text_primary"
             android:textSize="13.5sp"
             android:textStyle="bold" />
 
@@ -38,7 +38,7 @@
             android:paddingEnd="8dp"
             android:paddingBottom="2dp"
             android:text="ธ.ค. 2569"
-            android:textColor="#1A4D2E"
+            android:textColor="@color/widget_mint_ink"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -52,12 +52,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_bg_white_card"
+            android:fontFeatureSettings="tnum"
             android:paddingStart="8dp"
             android:paddingTop="2dp"
             android:paddingEnd="8dp"
             android:paddingBottom="2dp"
             android:text="0 รายการ"
-            android:textColor="#64748B"
+            android:textColor="@color/widget_text_secondary"
             android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -70,7 +71,7 @@
         android:layout_weight="1"
         android:orientation="horizontal">
 
-        <!-- Left Mint Balance Card -->
+        <!-- Left Hero Mint Card (#c6ea9f / #1b3b24) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -86,7 +87,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="คงเหลือสุทธิ"
-                android:textColor="#2A5B36"
+                android:textColor="@color/widget_mint_sub"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
@@ -96,9 +97,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
                 android:maxLines="1"
                 android:text="฿0"
-                android:textColor="#15803D"
+                android:textColor="@color/widget_mint_ink"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -109,13 +111,14 @@
                 android:layout_marginTop="6dp"
                 android:background="@drawable/widget_bg_pill"
                 android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
                 android:maxLines="1"
                 android:paddingStart="7dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
                 android:text="รับ +฿0"
-                android:textColor="#15803D"
+                android:textColor="@color/widget_income_text"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
@@ -126,18 +129,19 @@
                 android:layout_marginTop="4dp"
                 android:background="@drawable/widget_bg_pill"
                 android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
                 android:maxLines="1"
                 android:paddingStart="7dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
                 android:text="จ่าย -฿0"
-                android:textColor="#C83226"
+                android:textColor="@color/widget_expense_text"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Right White Recent Card -->
+        <!-- Right Bento Surface Recent Card -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -153,7 +157,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="รายการล่าสุด"
-                android:textColor="#64748B"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
@@ -174,7 +178,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="—"
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
 
@@ -183,8 +187,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
+                    android:fontFeatureSettings="tnum"
                     android:text=""
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -206,7 +211,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text=""
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
 
@@ -215,8 +220,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
+                    android:fontFeatureSettings="tnum"
                     android:text=""
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -238,7 +244,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text=""
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
 
@@ -247,8 +253,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
+                    android:fontFeatureSettings="tnum"
                     android:text=""
-                    android:textColor="#18181B"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -272,8 +279,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
                 android:text="งบ 0%"
-                android:textColor="#52525B"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -281,8 +289,9 @@
                 android:id="@+id/widget_budget_right"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
                 android:text="฿0"
-                android:textColor="#52525B"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
