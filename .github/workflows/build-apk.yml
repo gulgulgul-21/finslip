@@ -78,26 +78,28 @@ jobs:
             RELEASE_TAG="${APP_VERSION}"
           fi
 
-          NOTES="### Money Track ${RELEASE_TAG} — MeowJot Premium Edition (Offline Thai OCR + Auto-Log)
+          cat << 'EOF' | sed 's/^          //' > release-notes.md
+          ### Money Track v2.0.0 — MeowJot Premium Edition (Offline Thai OCR + Auto-Log)
           - **อ่านภาษาไทยบนสลิปได้จริง 100% Offline** ด้วย **Tesseract 5.5 (`tha+eng`)** + **ML Kit MiniQR** อ่านชื่อผู้โอน ชื่อร้านค้า/ผู้รับภาษาไทย และบันทึกช่วยจำได้แม่นยำ (หมดปัญหาตัวอักษรเพี้ยน)
           - **เปิดแอปปุ๊บ จดให้อัตโนมัติปั๊บ (Zero-Friction Auto-Log)**: สลิปใหม่ถูกบันทึกลงรายการหลักอัตโนมัติทันที ไม่ต้องมานั่งกดยืนยันทีละใบ
-          - **แยกโอนบัญชีตัวเองอัตโนมัติโดยไม่ต้องตั้งค่า**: เทียบชื่อผู้โอนกับผู้รับภาษาไทย/อังกฤษบนสลิปโดยตรง ถ้าชื่อเดียวกันแยกเป็น \`โอนตัวเอง\` ทันที ไม่บวกในรายจ่าย
+          - **แยกโอนบัญชีตัวเองอัตโนมัติโดยไม่ต้องตั้งค่า**: เทียบชื่อผู้โอนกับผู้รับภาษาไทย/อังกฤษบนสลิปโดยตรง ถ้าชื่อเดียวกันแยกเป็น `โอนตัวเอง` ทันที ไม่บวกในรายจ่าย
           - **จัดหมวดหมู่อัตโนมัติ 200+ ร้านค้า/คำค้นภาษาไทย** + รองรับ 16+ ธนาคารไทย + ระบบจำร้านค้าถาวรและอัปเดตรายการเก่าพร้อมกัน
           - **ฟีเจอร์ระดับ Premium ครบครัน**:
             - กำหนด **วันตัดรอบเดือนตามวันเงินเดือนออก** (วันที่ 1–28)
-            - ระบบ **\`#แท็ก (#Hashtag)\`** พร้อมสรุปรายจ่ายแยกตามแท็ก
-            - ตัวกรองตาม **ธนาคาร** และ **\`#แท็ก\`** ในหน้ารายการ
+            - ระบบ **`#แท็ก (#Hashtag)`** พร้อมสรุปรายจ่ายแยกตามแท็ก
+            - ตัวกรองตาม **ธนาคาร** และ **`#แท็ก`** ในหน้ารายการ
             - กราฟวิเคราะห์หลายช่วงเวลา (**รายสัปดาห์ / รายเดือน / รายไตรมาส / รายปี**)
             - ไอคอนแอปสไตล์ Minimal + คีย์เซ็นชื่อ APK ถาวร (หลังจากถอน v1.3.0 ออก 1 ครั้ง เวอร์ชันถัดไปจะอัปเดตทับได้ทันที)
 
           ### ดาวน์โหลดและติดตั้งบน Android
-          - **มือถือ Android 64-bit (แนะนำ):** \`MoneyTrack-${RELEASE_TAG}-arm64-v8a.apk\`
-          - **มือถือ Android รุ่นเก่า 32-bit:** \`MoneyTrack-${RELEASE_TAG}-armeabi-v7a.apk\`"
+          - **มือถือ Android 64-bit (แนะนำ):** `MoneyTrack-v2.0.0-arm64-v8a.apk`
+          - **มือถือ Android รุ่นเก่า 32-bit:** `MoneyTrack-v2.0.0-armeabi-v7a.apk`
+          EOF
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             gh release create "$RELEASE_TAG" release-apks/*.apk \
               --title "Money Track $RELEASE_TAG — MeowJot Premium Edition" \
-              --notes "$NOTES"
+              --notes-file release-notes.md
           fi
