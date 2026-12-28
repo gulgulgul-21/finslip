@@ -131,6 +131,7 @@ class SlipScannerService {
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
+    List<String> ownAccountLast4 = const [],
     int lookbackDays = 30, // 0 means All Time
     int maxImagesPerScan = 250,
     String? targetAlbumId,
@@ -268,6 +269,7 @@ class SlipScannerService {
             merchantRules: merchantRules,
             accounts: accounts,
             ownerNameKeywords: ownerNameKeywords,
+            ownAccountLast4: ownAccountLast4,
           );
 
           if (analysis.error != null) {
@@ -349,6 +351,7 @@ class SlipScannerService {
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
+    List<String> ownAccountLast4 = const [],
     bool forceAccept = true,
   }) async {
     final file = File(filePath);
@@ -367,6 +370,7 @@ class SlipScannerService {
         merchantRules: merchantRules,
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
+        ownAccountLast4: ownAccountLast4,
       );
 
       final parsed = analysis.parsed;
@@ -431,6 +435,7 @@ class SlipScannerService {
     required List<MerchantRuleModel> merchantRules,
     required List<AccountModel> accounts,
     List<String> ownerNameKeywords = const [],
+    List<String> ownAccountLast4 = const [],
   }) async {
     try {
       final inputImage = InputImage.fromFilePath(file.path);
@@ -469,6 +474,7 @@ class SlipScannerService {
         merchantRules: merchantRules,
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
+        ownAccountLast4: ownAccountLast4,
       );
 
       return (

@@ -2,84 +2,64 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
-import '../models/account_model.dart';
 import '../models/category_model.dart';
 import '../models/merchant_rule_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/category_editor_sheet.dart';
 import '../widgets/icon_picker_helper.dart';
 import 'slip_inbox_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  void _showManageWallets(BuildContext context) {
-    final provider = context.read<AppProvider>();
-    final s = provider.strings;
+  void _showManageCategories(BuildContext context) {
+    final s = context.read<AppProvider>().strings;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => Consumer<AppProvider>(
-        builder: (ctx, p, _) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.65,
-          builder: (_, scrollCtrl) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+        builder: (ctx, p, _) => DefaultTabController(
+          length: 2,
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.78,
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      s.wallets,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        s.t('จัดการหมวดหมู่', 'Manage Categories'),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => _showAddOrEditWalletDialog(ctx),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(s.add),
-                    ),
+                      FilledButton.icon(
+                        onPressed: () => showCategoryEditorSheet(ctx),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(s.t('เพิ่มหมวดหมู่', 'Add')),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TabBar(
+                  tabs: [
+                    Tab(text: s.t('รายจ่าย', 'Expense')),
+                    Tab(text: s.t('รายรับ', 'Income')),
                   ],
                 ),
-                const SizedBox(height: 12),
                 Expanded(
-                  child: ListView.builder(
-                    controller: scrollCtrl,
-                    itemCount: p.accounts.length,
-                    itemBuilder: (_, i) {
-                      final acc = p.accounts[i];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor:
-                              Color(acc.colorValue).withValues(alpha: 0.14),
-                          child: Icon(
-                            AppIcons.fromKey(acc.iconKey),
-                            color: Color(acc.colorValue),
-                            size: 20,
-                          ),
-                        ),
-                        title: Text(acc.name),
-                        subtitle: Text(
-                          acc.accountLast4 != null &&
-                                  acc.accountLast4!.isNotEmpty
-                              ? '${acc.type.name} • เลขท้าย ${acc.accountLast4}'
-                              : '${acc.type.name} • ${s.t('แตะเพื่อใส่เลขบัญชี 4 หลักท้าย', 'Tap to set last 4 digits')}',
-                        ),
-                        onTap: () => _showAddOrEditWalletDialog(ctx, existing: acc),
-                        trailing: p.accounts.length > 1
-                            ? IconButton(
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    size: 19),
-                                onPressed: () => p.deleteAccount(acc.id),
-                              )
-                            : null,
-                      );
-                    },
+                  child: TabBarView(
+                    children: [
+                      _buildCategoryList(ctx, p, CategoryKind.expense),
+                      _buildCategoryList(ctx, p, CategoryKind.income),
+                    ],
                   ),
                 ),
               ],
@@ -90,148 +70,99 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showAddOrEditWalletDialog(BuildContext context, {AccountModel? existing}) {
-    final provider = context.read<AppProvider>();
-    final s = provider.strings;
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final last4Ctrl = TextEditingController(text: existing?.accountLast4 ?? '');
-    final initCtrl = TextEditingController(
-      text: existing != null ? existing.initialBalance.toStringAsFixed(0) : '0',
-    );
-    var type = existing?.type ?? AccountType.bank;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+  Widget _buildCategoryList(
+    BuildContext context,
+    AppProvider p,
+    CategoryKind kind,
+  ) {
+    final list = p.categories.where((c) => c.kind == kind).toList();
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      itemCount: list.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (_, i) {
+        final cat = list[i];
+        final color = Color(cat.colorValue);
+        return ListTile(
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.14),
+            child: Icon(AppIcons.fromKey(cat.iconKey), color: color, size: 20),
+          ),
           title: Text(
-            existing == null
-                ? s.t('เพิ่มกระเป๋าเงิน/บัญชีใหม่', 'New Wallet / Account')
-                : s.t('แก้ไขบัญชี', 'Edit Account'),
+            cat.displayName(p.isThai),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: s.t('ชื่อบัญชี (เช่น K PLUS, บัตร KTC)', 'Name'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: last4Ctrl,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: InputDecoration(
-                    labelText: s.t(
-                      'เลขบัญชี 4 หลักท้าย (ใช้แยกโอนเข้าบัญชีตัวเอง)',
-                      'Last 4 Digits (for auto Transfer detection)',
-                    ),
-                    hintText: '1234',
-                  ),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<AccountType>(
-                  initialValue: type,
-                  decoration: InputDecoration(labelText: s.t('ประเภท', 'Type')),
-                  items: AccountType.values
-                      .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => type = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: initCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: s.t('ยอดเงินตั้งต้น (บาท)', 'Initial Balance'),
-                    prefixText: '฿ ',
-                  ),
-                ),
-              ],
-            ),
+          subtitle: Text(
+            cat.isDefault
+                ? p.strings.t('หมวดเริ่มต้น (แตะเพื่อแก้ไข)', 'Default (tap to edit)')
+                : p.strings.t('หมวดหมู่ที่คุณสร้างเอง', 'Custom category'),
+            style: const TextStyle(fontSize: 12),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
-                final bal = double.tryParse(
-                        initCtrl.text.replaceAll(',', '').trim()) ??
-                    0;
-                final cleanLast4 =
-                    last4Ctrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-                await provider.saveAccount(
-                  existing != null
-                      ? existing.copyWith(
-                          name: nameCtrl.text.trim(),
-                          type: type,
-                          accountLast4: cleanLast4.isEmpty ? null : cleanLast4,
-                          initialBalance: bal,
-                        )
-                      : AccountModel(
-                          id: const Uuid().v4(),
-                          name: nameCtrl.text.trim(),
-                          type: type,
-                          accountLast4: cleanLast4.isEmpty ? null : cleanLast4,
-                          iconKey: type == AccountType.creditCard
-                              ? 'credit_card'
-                              : (type == AccountType.cash ? 'cash' : 'bank'),
-                          colorValue: 0xFF18181B,
-                          initialBalance: bal,
-                          sortOrder: provider.accounts.length,
-                        ),
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: Text(s.save),
-            ),
-          ],
-        ),
-      ),
+          onTap: () => showCategoryEditorSheet(
+            context,
+            existing: cat,
+            initialKind: kind,
+          ),
+          trailing: list.length > 1
+              ? IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  onPressed: () => p.deleteCategory(cat.id),
+                )
+              : null,
+        );
+      },
     );
   }
 
-  void _showOwnerProfileDialog(BuildContext context) {
+  void _showTransferProfileDialog(BuildContext context) {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
-    final ctrl = TextEditingController(
+    final nameCtrl = TextEditingController(
       text: provider.ownerNameKeywords.join(', '),
+    );
+    final last4Ctrl = TextEditingController(
+      text: provider.ownAccountLast4List.join(', '),
     );
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          s.t('ชื่อเจ้าของบัญชี (แยกโอนเงินตัวเอง)', 'Owner Name (Transfer Detector)'),
+          s.t('ตั้งค่าจำแนกโอนเงินตัวเอง vs ใช้เงินจริง',
+              'Transfer vs Real Spend Setup'),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              s.t(
-                'ใส่ชื่อของคุณ (คั่นด้วยเครื่องหมาย , เช่น Somchai, สมชาย) เพื่อให้ระบบรู้ทันทีเมื่อสลิปเป็นการโอนเข้าบัญชีตัวเอง',
-                'Enter your name(s) separated by commas (e.g., Somchai, S. Jaidee) so self-transfers are detected automatically.',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.t(
+                  'ใส่เลขบัญชี 4 หลักท้ายของบัญชีคุณ และ/หรือ ชื่อของคุณ (คั่นด้วยเครื่องหมาย ,) เพื่อให้ระบบรู้ทันทีเมื่อสลิปเป็นการโอนเข้าบัญชีตัวเอง',
+                  'Enter your own account last-4 digits and/or your name(s) separated by commas so self-transfers are detected automatically.',
+                ),
+                style: const TextStyle(fontSize: 12.5),
               ),
-              style: const TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              decoration: InputDecoration(
-                hintText: s.t('เช่น Somchai, สมชาย', 'e.g. Somchai, Jaidee'),
+              const SizedBox(height: 14),
+              TextField(
+                controller: last4Ctrl,
+                keyboardType: TextInputType.text,
+                decoration: InputDecoration(
+                  labelText:
+                      s.t('เลขบัญชี 4 หลักท้ายของฉัน', 'My Account Last-4 Digits'),
+                  hintText: '1234, 5678, 9012',
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: s.t('ชื่อเจ้าของบัญชี', 'Owner Name(s)'),
+                  hintText: s.t('เช่น Somchai, สมชาย', 'e.g. Somchai, Jaidee'),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -240,8 +171,10 @@ class SettingsScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () async {
-              final parts = ctrl.text.split(',');
-              await provider.setOwnerNameKeywords(parts);
+              await provider.setTransferProfile(
+                ownerNames: nameCtrl.text.split(','),
+                accountLast4: last4Ctrl.text.split(','),
+              );
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: Text(s.save),
@@ -290,6 +223,10 @@ class SettingsScreen extends StatelessWidget {
                     final expenseCats = p.categories
                         .where((c) => c.kind == CategoryKind.expense)
                         .toList();
+                    if (!expenseCats.any((c) => c.id == catId) &&
+                        expenseCats.isNotEmpty) {
+                      catId = expenseCats.first.id;
+                    }
                     return Row(
                       children: [
                         Expanded(
@@ -323,8 +260,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.add_circle_rounded,
-                              color: AppColors.primary),
+                          icon: const Icon(Icons.add_circle_rounded),
                           onPressed: () async {
                             if (kwCtrl.text.trim().isEmpty) return;
                             await p.saveMerchantRule(
@@ -421,6 +357,13 @@ class SettingsScreen extends StatelessWidget {
     final provider = context.watch<AppProvider>();
     final s = provider.strings;
 
+    final transferProfileSubtitle = [
+      if (provider.ownAccountLast4List.isNotEmpty)
+        'เลขท้าย: ${provider.ownAccountLast4List.join(", ")}',
+      if (provider.ownerNameKeywords.isNotEmpty)
+        'ชื่อ: ${provider.ownerNameKeywords.join(", ")}',
+    ].join(' • ');
+
     return Scaffold(
       appBar: AppBar(title: Text(s.navSettings)),
       body: ListView(
@@ -435,8 +378,7 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.qr_code_scanner_rounded,
-                      color: AppColors.primary),
+                  leading: const Icon(Icons.qr_code_scanner_rounded),
                   title: Text(s.autoSlipInbox),
                   subtitle: Text(
                     s.t(
@@ -513,13 +455,13 @@ class SettingsScreen extends StatelessWidget {
                   title: Text(s.t('จำแนกโอนเงินตัวเอง vs ใช้เงินจริง',
                       'Transfer vs Real Spend Setup')),
                   subtitle: Text(
-                    provider.ownerNameKeywords.isEmpty
-                        ? s.t('แตะเพื่อระบุชื่อเจ้าของบัญชี (หรือใส่เลขท้าย 4 หลักในเมนูบัญชี)',
-                            'Set owner name(s) or last 4 digits on wallets')
-                        : provider.ownerNameKeywords.join(', '),
+                    transferProfileSubtitle.isEmpty
+                        ? s.t('แตะเพื่อระบุเลขบัญชี 4 หลักท้าย / ชื่อของคุณ',
+                            'Tap to set your last-4 digits & owner name')
+                        : transferProfileSubtitle,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showOwnerProfileDialog(context),
+                  onTap: () => _showTransferProfileDialog(context),
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -556,20 +498,23 @@ class SettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 18),
 
-          // Section 2: Wallets & Appearance
+          // Section 2: Categories, Theme & Language
           _SectionHeader(
-            title: s.t('บัญชี ธีม และภาษา', 'Accounts, Theme & Language'),
+            title: s.t('หมวดหมู่ ธีม และภาษา', 'Categories, Theme & Language'),
           ),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.account_balance_wallet_outlined),
-                  title: Text(s.t('จัดการกระเป๋าเงิน & บัญชีธนาคาร',
-                      'Manage Wallets & Bank Accounts')),
-                  subtitle: Text('${provider.accounts.length} accounts'),
+                  leading: const Icon(Icons.category_outlined),
+                  title: Text(s.t('จัดการหมวดหมู่ (รายรับ & รายจ่าย)',
+                      'Manage Categories (Income & Expense)')),
+                  subtitle: Text(
+                    s.t('เพิ่ม แก้ไข หรือลบหมวดหมู่ได้เอง (${provider.categories.length} หมวด)',
+                        'Add, edit, or delete categories (${provider.categories.length})'),
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showManageWallets(context),
+                  onTap: () => _showManageCategories(context),
                 ),
                 const Divider(height: 1),
                 ListTile(

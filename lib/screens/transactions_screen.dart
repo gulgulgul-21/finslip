@@ -21,7 +21,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   String _query = '';
   TransactionType? _typeFilter;
   bool _slipOnly = false;
-  String? _accountFilterId;
 
   @override
   void dispose() {
@@ -38,15 +37,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final filtered = provider.transactions.where((tx) {
       if (_typeFilter != null && tx.type != _typeFilter) return false;
       if (_slipOnly && !tx.isAutoDetected) return false;
-      if (_accountFilterId != null &&
-          tx.accountId != _accountFilterId &&
-          tx.toAccountId != _accountFilterId) {
-        return false;
-      }
       if (_query.isNotEmpty) {
         final q = _query.toLowerCase();
         final cat = provider.categoryMap[tx.categoryId];
-        final acc = provider.accountMap[tx.accountId];
         final haystack = [
           tx.note,
           tx.merchantName ?? '',
@@ -55,7 +48,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           tx.amount.toStringAsFixed(2),
           cat?.nameTh ?? '',
           cat?.nameEn ?? '',
-          acc?.name ?? '',
         ].join(' ').toLowerCase();
         if (!haystack.contains(q)) return false;
       }
@@ -73,28 +65,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.t('รายการทั้งหมด', 'All Activity')),
-        actions: [
-          PopupMenuButton<String?>(
-            tooltip: s.t('กรองตามบัญชี', 'Filter by Wallet'),
-            icon: Icon(
-              Icons.account_balance_wallet_outlined,
-              color: _accountFilterId != null ? AppColors.primary : null,
-            ),
-            onSelected: (val) => setState(() => _accountFilterId = val),
-            itemBuilder: (_) => [
-              PopupMenuItem<String?>(
-                value: null,
-                child: Text(s.t('ทุกบัญชี', 'All Wallets')),
-              ),
-              ...provider.accounts.map(
-                (a) => PopupMenuItem<String?>(
-                  value: a.id,
-                  child: Text(a.name),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
       body: Column(
         children: [

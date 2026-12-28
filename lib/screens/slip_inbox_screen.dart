@@ -12,6 +12,7 @@ import '../models/pending_slip_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/category_editor_sheet.dart';
 import '../widgets/icon_picker_helper.dart';
 import '../widgets/slip_image_viewer.dart';
 
@@ -142,206 +143,176 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
         TextEditingController(text: slip.merchantOrRecipient ?? '');
     var selectedType = slip.suggestedType;
     var selectedCategoryId = slip.suggestedCategoryId;
-    var selectedAccountId = slip.suggestedAccountId;
-    var selectedToAccountId = slip.suggestedToAccountId ??
-        provider.accounts
-            .where((a) => a.id != selectedAccountId)
-            .firstOrNull
-            ?.id;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final cats = provider.categories
-              .where(
-                (c) =>
-                    c.kind ==
-                    (selectedType == TransactionType.income
-                        ? CategoryKind.income
-                        : CategoryKind.expense),
-              )
-              .toList();
-          if (!cats.any((c) => c.id == selectedCategoryId) && cats.isNotEmpty) {
-            selectedCategoryId = cats.first.id;
-          }
+      builder: (ctx) => Consumer<AppProvider>(
+        builder: (ctx, p, _) => StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final cats = p.categories
+                .where(
+                  (c) =>
+                      c.kind ==
+                      (selectedType == TransactionType.income
+                          ? CategoryKind.income
+                          : CategoryKind.expense),
+                )
+                .toList();
+            if (!cats.any((c) => c.id == selectedCategoryId) &&
+                cats.isNotEmpty) {
+              selectedCategoryId = cats.first.id;
+            }
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              8,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.t('ตรวจสอบและแก้ไขสลิป', 'Review & Edit Slip'),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SegmentedButton<TransactionType>(
-                    segments: [
-                      ButtonSegment(
-                        value: TransactionType.expense,
-                        label: Text(s.t('ใช้เงินจริง', 'Spend')),
-                      ),
-                      ButtonSegment(
-                        value: TransactionType.transfer,
-                        label: Text(s.t('โอนบัญชีตัวเอง', 'Transfer')),
-                      ),
-                      ButtonSegment(
-                        value: TransactionType.income,
-                        label: Text(s.income),
-                      ),
-                    ],
-                    selected: {selectedType},
-                    onSelectionChanged: (set) =>
-                        setModalState(() => selectedType = set.first),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: amountCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: s.t('จำนวนเงิน (บาท)', 'Amount (THB)'),
-                      prefixText: '฿ ',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: merchantCtrl,
-                    decoration: InputDecoration(
-                      labelText: s.t('ร้านค้า / ผู้รับเงิน', 'Merchant / Recipient'),
-                    ),
-                  ),
-                  if (selectedType != TransactionType.transfer) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedCategoryId,
-                      decoration: InputDecoration(
-                        labelText: s.t('หมวดหมู่', 'Category'),
-                      ),
-                      items: cats
-                          .map(
-                            (c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text(c.displayName(provider.isThai)),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setModalState(() => selectedCategoryId = v);
-                        }
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: provider.accounts
-                            .any((a) => a.id == selectedAccountId)
-                        ? selectedAccountId
-                        : (provider.accounts.isNotEmpty
-                            ? provider.accounts.first.id
-                            : null),
-                    decoration: InputDecoration(
-                      labelText: selectedType == TransactionType.transfer
-                          ? s.t('จากบัญชีต้นทาง', 'From Account')
-                          : s.t('บัญชี / กระเป๋าเงิน', 'Wallet / Account'),
-                    ),
-                    items: provider.accounts
-                        .map(
-                          (a) => DropdownMenuItem(
-                            value: a.id,
-                            child: Text(a.name),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => selectedAccountId = v);
-                    },
-                  ),
-                  if (selectedType == TransactionType.transfer) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: provider.accounts
-                              .any((a) => a.id == selectedToAccountId)
-                          ? selectedToAccountId
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: s.t('ไปยังบัญชีปลายทาง', 'To Account'),
-                      ),
-                      items: provider.accounts
-                          .where((a) => a.id != selectedAccountId)
-                          .map(
-                            (a) => DropdownMenuItem(
-                              value: a.id,
-                              child: Text(a.name),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setModalState(() => selectedToAccountId = v);
-                        }
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(s.cancel),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton(
-                          onPressed: () async {
-                            final amt = double.tryParse(
-                                  amountCtrl.text.replaceAll(',', '').trim(),
-                                ) ??
-                                slip.amount;
-                            final updated = slip.copyWith(
-                              amount: amt,
-                              suggestedType: selectedType,
-                              suggestedCategoryId: selectedCategoryId,
-                              suggestedAccountId: selectedAccountId,
-                              suggestedToAccountId:
-                                  selectedType == TransactionType.transfer
-                                      ? selectedToAccountId
-                                      : null,
-                              merchantOrRecipient:
-                                  merchantCtrl.text.trim().isEmpty
-                                      ? null
-                                      : merchantCtrl.text.trim(),
-                            );
-                            await provider.approvePendingSlip(updated);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          },
-                          child: Text(s.t('ยืนยันและบันทึก', 'Approve & Save')),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
-            ),
-          );
-        },
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('ตรวจสอบและแก้ไขสลิป', 'Review & Edit Slip'),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SegmentedButton<TransactionType>(
+                      segments: [
+                        ButtonSegment(
+                          value: TransactionType.expense,
+                          label: Text(s.t('ใช้เงินจริง', 'Spend')),
+                        ),
+                        ButtonSegment(
+                          value: TransactionType.transfer,
+                          label: Text(s.t('โอนบัญชีตัวเอง', 'Transfer')),
+                        ),
+                        ButtonSegment(
+                          value: TransactionType.income,
+                          label: Text(s.income),
+                        ),
+                      ],
+                      selected: {selectedType},
+                      onSelectionChanged: (set) =>
+                          setModalState(() => selectedType = set.first),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: s.t('จำนวนเงิน (บาท)', 'Amount (THB)'),
+                        prefixText: '฿ ',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: merchantCtrl,
+                      decoration: InputDecoration(
+                        labelText: selectedType == TransactionType.income
+                            ? s.t('รายรับจากไหน (แหล่งที่มา)', 'Income Source')
+                            : (selectedType == TransactionType.transfer
+                                ? s.t('รายละเอียดการโอน', 'Transfer Detail')
+                                : s.t('ร้านค้า / ผู้รับเงิน',
+                                    'Merchant / Recipient')),
+                      ),
+                    ),
+                    if (selectedType != TransactionType.transfer) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: selectedCategoryId,
+                              decoration: InputDecoration(
+                                labelText: s.t('หมวดหมู่', 'Category'),
+                              ),
+                              items: cats
+                                  .map(
+                                    (c) => DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text(c.displayName(p.isThai)),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setModalState(() => selectedCategoryId = v);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.outlined(
+                            tooltip: s.t('เพิ่มหมวดหมู่ใหม่', 'Add Category'),
+                            onPressed: () async {
+                              final created = await showCategoryEditorSheet(
+                                ctx,
+                                initialKind:
+                                    selectedType == TransactionType.income
+                                        ? CategoryKind.income
+                                        : CategoryKind.expense,
+                              );
+                              if (created != null) {
+                                setModalState(
+                                    () => selectedCategoryId = created.id);
+                              }
+                            },
+                            icon: const Icon(Icons.add_rounded),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(s.cancel),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: () async {
+                              final amt = double.tryParse(
+                                    amountCtrl.text.replaceAll(',', '').trim(),
+                                  ) ??
+                                  slip.amount;
+                              final updated = slip.copyWith(
+                                amount: amt,
+                                suggestedType: selectedType,
+                                suggestedCategoryId: selectedCategoryId,
+                                merchantOrRecipient:
+                                    merchantCtrl.text.trim().isEmpty
+                                        ? null
+                                        : merchantCtrl.text.trim(),
+                              );
+                              await provider.approvePendingSlip(updated);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            child: Text(s.t('ยืนยันและบันทึก', 'Approve & Save')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -973,40 +944,19 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (!isTransfer && cat != null)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(
-                        AppIcons.fromKey(cat.iconKey),
-                        size: 14,
-                        color: Color(cat.colorValue),
-                      ),
-                      label: Text(
-                        cat.displayName(provider.isThai),
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                  if (acc != null)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(
-                        AppIcons.fromKey(acc.iconKey),
-                        size: 14,
-                        color: Color(acc.colorValue),
-                      ),
-                      label: Text(
-                        isTransfer && toAcc != null
-                            ? '${acc.name} → ${toAcc.name}'
-                            : acc.name,
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                ],
-              ),
+              if (!isTransfer && cat != null)
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(
+                    AppIcons.fromKey(cat.iconKey),
+                    size: 14,
+                    color: Color(cat.colorValue),
+                  ),
+                  label: Text(
+                    cat.displayName(provider.isThai),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
               const SizedBox(height: 10),
               Row(
                 children: [

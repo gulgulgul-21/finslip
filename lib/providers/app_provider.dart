@@ -54,6 +54,7 @@ class AppProvider extends ChangeNotifier {
   bool autoApproveHighConfidence = false;
   int scanLookbackDays = 90; // 0 = All Time
   List<String> ownerNameKeywords = [];
+  List<String> ownAccountLast4List = [];
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   // Security state
@@ -83,12 +84,13 @@ class AppProvider extends ChangeNotifier {
         prefs.getBool('auto_approve_high_confidence') ?? false;
     scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 90;
     ownerNameKeywords = prefs.getStringList('owner_name_keywords') ?? [];
+    ownAccountLast4List = prefs.getStringList('own_account_last4_list') ?? [];
 
-    // Clear old scan cache on v3 scanner engine upgrade
+    // Clear old scan cache on v4 scanner engine upgrade (after ML Kit R8 fix)
     final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
-    if (scannerVer < 3) {
+    if (scannerVer < 4) {
       await db.clearScannedAssetsHistory();
-      await prefs.setInt('scanner_engine_version', 3);
+      await prefs.setInt('scanner_engine_version', 4);
     }
 
     lockEnabled = await securityService.isLockEnabled();
@@ -115,14 +117,27 @@ class AppProvider extends ChangeNotifier {
   }
 
   // --- Preferences ---
-  Future<void> setOwnerNameKeywords(List<String> keywords) async {
-    ownerNameKeywords = keywords
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
+  Future<void> setTransferProfile({
+    required List<String> ownerNames,
+    required List<String> accountLast4,
+  }) async {
+    ownerNameKeywords =
+        ownerNames.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    ownAccountLast4List = accountLast4
+        .map((e) => e.replaceAll(RegExp(r'[^0-9]'), ''))
+        .where((e) => e.length >= 3)
         .toList();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('owner_name_keywords', ownerNameKeywords);
+    await prefs.setStringList('own_account_last4_list', ownAccountLast4List);
     notifyListeners();
+  }
+
+  Future<void> setOwnerNameKeywords(List<String> keywords) async {
+    await setTransferProfile(
+      ownerNames: keywords,
+      accountLast4: ownAccountLast4List,
+    );
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -217,9 +232,11 @@ class AppProvider extends ChangeNotifier {
 
   double get totalNetWorth {
     double total = 0;
-    for (final acc in accounts) {
-      if (acc.includeInTotal) {
-        total += balanceForAccount(acc.id);
+    for (final tx in transactions) {
+      if (tx.type == TransactionType.income) {
+        total += tx.amount;
+      } else if (tx.type == TransactionType.expense) {
+        total -= tx.amount;
       }
     }
     return total;
@@ -413,6 +430,7 @@ class AppProvider extends ChangeNotifier {
         merchantRules: merchantRules,
         accounts: accounts,
         ownerNameKeywords: ownerNameKeywords,
+        ownAccountLast4: ownAccountLast4List,
         lookbackDays: scanLookbackDays,
         targetAlbumId: targetAlbumId,
         forceRescan: forceRescan,
@@ -467,6 +485,7 @@ class AppProvider extends ChangeNotifier {
       merchantRules: merchantRules,
       accounts: accounts,
       ownerNameKeywords: ownerNameKeywords,
+      ownAccountLast4: ownAccountLast4List,
       forceAccept: true,
     );
     if (slip != null) {

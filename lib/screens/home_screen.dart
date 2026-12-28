@@ -2,10 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
-import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
-import '../widgets/icon_picker_helper.dart';
 import '../widgets/slip_image_viewer.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_edit_transaction_screen.dart';
@@ -272,100 +270,6 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // Wallets & Accounts Carousel
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                s.wallets,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const AddEditTransactionScreen(
-                        initialType: TransactionType.transfer,
-                      ),
-                    ),
-                  );
-                },
-                child: Text(s.t('โอนเงิน', 'Transfer')),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 98,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: provider.accounts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final acc = provider.accounts[index];
-                final bal = provider.balanceForAccount(acc.id);
-                final color = Color(acc.colorValue);
-                return Container(
-                  width: 158,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color:
-                        isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(
-                              AppIcons.fromKey(acc.iconKey),
-                              size: 15,
-                              color: color,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              acc.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        AppStrings.formatBaht(
-                          bal,
-                          hide: provider.hideBalances,
-                          compact: true,
-                        ),
-                        style: AppTheme.numericStyle.copyWith(fontSize: 16),
-                      ),
-                    ],
-                  ),
-                );
-              },
             ),
           ),
 

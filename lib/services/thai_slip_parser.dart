@@ -152,6 +152,7 @@ class ThaiSlipParser {
     List<MerchantRuleModel> merchantRules = const [],
     List<AccountModel> accounts = const [],
     List<String> ownerNameKeywords = const [],
+    List<String> ownAccountLast4 = const [],
   }) {
     final normalizedOcr = _normalizeOcrText(ocrText);
     final lowerOcr = normalizedOcr.toLowerCase();
@@ -260,6 +261,7 @@ class ThaiSlipParser {
       accounts: accounts,
       merchantRules: merchantRules,
       ownerNameKeywords: ownerNameKeywords,
+      ownAccountLast4: ownAccountLast4,
     );
 
     // 10. Smart Auto-Categorization
@@ -307,8 +309,38 @@ class ThaiSlipParser {
     required List<AccountModel> accounts,
     required List<MerchantRuleModel> merchantRules,
     required List<String> ownerNameKeywords,
+    List<String> ownAccountLast4 = const [],
   }) {
     String fromAccountId = defaultSourceAccountId;
+
+    // A0. Match standalone own-account last-4 list (works without Wallets UI!)
+    final cleanOwnLast4 = ownAccountLast4
+        .map((e) => e.replaceAll(RegExp(r'[^0-9]'), ''))
+        .where((e) => e.length >= 3)
+        .toList();
+
+    if (cleanOwnLast4.isNotEmpty && maskedLast4List.isNotEmpty) {
+      bool isOwn(String digits) => cleanOwnLast4
+          .any((o) => o == digits || o.endsWith(digits) || digits.endsWith(o));
+
+      if (maskedLast4List.length >= 2 && isOwn(maskedLast4List[1])) {
+        return (
+          type: TransactionType.transfer,
+          fromAccountId: fromAccountId,
+          toAccountId: null,
+          reason: 'โอนเข้าบัญชีตัวเอง (เลขท้าย ${maskedLast4List[1]})',
+        );
+      }
+      final ownHits = maskedLast4List.where(isOwn).toSet();
+      if (ownHits.length >= 2) {
+        return (
+          type: TransactionType.transfer,
+          fromAccountId: fromAccountId,
+          toAccountId: null,
+          reason: 'โอนระหว่างบัญชีตัวเอง (${ownHits.join(" → ")})',
+        );
+      }
+    }
 
     // A. Match extracted masked account last-4 digits against user's own accounts
     final matchedAccounts = <AccountModel>[];

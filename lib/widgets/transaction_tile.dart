@@ -27,17 +27,13 @@ class TransactionTile extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     final cat = provider.categoryMap[transaction.categoryId];
-    final acc = provider.accountMap[transaction.accountId];
-    final toAcc = transaction.toAccountId != null
-        ? provider.accountMap[transaction.toAccountId!]
-        : null;
 
     final isIncome = transaction.type == TransactionType.income;
     final isTransfer = transaction.type == TransactionType.transfer;
 
     final Color badgeColor = isTransfer
         ? AppColors.transfer
-        : Color(cat?.colorValue ?? 0xFF6366F1);
+        : Color(cat?.colorValue ?? 0xFF18181B);
 
     final IconData iconData = isTransfer
         ? Icons.swap_horiz_rounded
@@ -45,19 +41,22 @@ class TransactionTile extends StatelessWidget {
 
     final Color amountColor = isIncome
         ? AppColors.income
-        : (isTransfer
-            ? AppColors.transfer
-            : theme.colorScheme.onSurface);
+        : (isTransfer ? AppColors.transfer : theme.colorScheme.onSurface);
 
-    final String primaryTitle = transaction.merchantName?.trim().isNotEmpty == true
-        ? transaction.merchantName!
-        : (isTransfer
-            ? '${acc?.name ?? ''} → ${toAcc?.name ?? ''}'
-            : (cat?.displayName(provider.isThai) ?? s.expense));
+    final String primaryTitle =
+        transaction.merchantName?.trim().isNotEmpty == true
+            ? transaction.merchantName!
+            : (isTransfer
+                ? s.t('โอนบัญชีตัวเอง', 'Self Transfer')
+                : (cat?.displayName(provider.isThai) ?? s.expense));
 
     final String subtitleText = [
-      if (cat != null && !isTransfer) cat.displayName(provider.isThai),
-      if (acc != null && !isTransfer) acc.name,
+      if (isIncome && transaction.merchantName?.trim().isNotEmpty == true)
+        '${s.t('จาก', 'From')}: ${cat?.displayName(provider.isThai) ?? s.income}'
+      else if (cat != null && !isTransfer)
+        cat.displayName(provider.isThai),
+      if (transaction.bankName != null && transaction.bankName!.isNotEmpty)
+        transaction.bankName!,
       if (transaction.note.trim().isNotEmpty &&
           transaction.note.trim() != primaryTitle)
         transaction.note.trim(),
