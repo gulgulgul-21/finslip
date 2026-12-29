@@ -26,6 +26,49 @@ class AppStrings {
     return '$prefix$formatted';
   }
 
+  static String currencySymbol(String code) {
+    switch (code.toUpperCase()) {
+      case 'USD':
+        return '\$';
+      case 'EUR':
+        return '€';
+      case 'GBP':
+        return '£';
+      case 'JPY':
+      case 'CNY':
+        return '¥';
+      case 'KRW':
+        return '₩';
+      case 'SGD':
+        return 'S\$';
+      case 'HKD':
+        return 'HK\$';
+      case 'AUD':
+        return 'A\$';
+      case 'THB':
+        return '฿';
+      default:
+        return '${code.toUpperCase()} ';
+    }
+  }
+
+  static String formatForeignAmount(
+    String currency,
+    double amount, {
+    bool hide = false,
+    bool compact = false,
+  }) {
+    final upper = currency.toUpperCase();
+    final sym = currencySymbol(upper);
+    if (hide) return '$sym••••';
+    final isZeroDecimal = upper == 'JPY' || upper == 'KRW';
+    final absVal = amount.abs();
+    final formatted = (isZeroDecimal || (compact && absVal == absVal.roundToDouble()))
+        ? _compactFmt.format(absVal)
+        : _currencyFmt.format(absVal);
+    return '$sym$formatted';
+  }
+
   String formatDate(DateTime dt) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -79,6 +122,7 @@ class AppStrings {
   String get appName => 'Money Track';
   String get income => t('รายรับ', 'Income');
   String get expense => t('รายจ่าย', 'Expense');
+  String get invest => t('ลงทุน/ออม', 'Invest');
   String get transfer => t('โอนตัวเอง', 'Transfer');
   String get totalBalance => t('ยอดคงเหลือ', 'Balance');
   String get netCashflow => t('สุทธิ', 'Net');

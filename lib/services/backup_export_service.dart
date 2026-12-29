@@ -29,7 +29,7 @@ class BackupExportService {
     // UTF-8 BOM so Microsoft Excel renders Thai characters properly
     buffer.write('\uFEFF');
     buffer.writeln(
-      'Date,Time,Type,Amount,Category,Account,ToAccount,Merchant,Note,Bank,SlipRef,AutoDetected',
+      'Date,Time,Type,Amount,ForeignCurrency,ForeignAmount,ExchangeRate,AssetSymbol,Category,Account,ToAccount,Merchant,Note,Bank,SlipRef,AutoDetected',
     );
 
     final dateFmt = DateFormat('yyyy-MM-dd');
@@ -45,6 +45,10 @@ class BackupExportService {
         timeFmt.format(tx.dateTime),
         tx.type.name,
         tx.amount.toStringAsFixed(2),
+        tx.foreignCurrency ?? '',
+        tx.foreignAmount != null ? tx.foreignAmount!.toStringAsFixed(2) : '',
+        tx.exchangeRate != null ? tx.exchangeRate!.toStringAsFixed(4) : '',
+        tx.assetSymbol ?? '',
         cat?.nameTh ?? tx.categoryId,
         acc?.name ?? tx.accountId,
         toAcc?.name ?? '',

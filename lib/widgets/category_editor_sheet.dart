@@ -66,7 +66,9 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
     _nameCtrl = TextEditingController(text: ex?.nameTh ?? '');
     _kind = ex?.kind ?? widget.initialKind;
     _iconKey = ex?.iconKey ??
-        (_kind == CategoryKind.income ? 'salary' : 'other_expense');
+        (_kind == CategoryKind.income
+            ? 'salary'
+            : (_kind == CategoryKind.invest ? 'us_stock' : 'other_expense'));
     _colorValue = ex?.colorValue ?? _palette.first;
   }
 
@@ -127,14 +129,19 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
             ),
             const SizedBox(height: 14),
             SegmentedButton<CategoryKind>(
+              showSelectedIcon: false,
               segments: [
                 ButtonSegment(
                   value: CategoryKind.expense,
-                  label: Text(s.t('หมวดรายจ่าย', 'Expense')),
+                  label: Text(s.t('รายจ่าย', 'Expense')),
                 ),
                 ButtonSegment(
                   value: CategoryKind.income,
-                  label: Text(s.t('หมวดรายรับ', 'Income')),
+                  label: Text(s.t('รายรับ', 'Income')),
+                ),
+                ButtonSegment(
+                  value: CategoryKind.invest,
+                  label: Text(s.t('ลงทุน/ออม', 'Invest')),
                 ),
               ],
               selected: {_kind},

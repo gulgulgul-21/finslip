@@ -56,6 +56,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         final haystack = [
           tx.note,
           tx.merchantName ?? '',
+          tx.assetSymbol ?? '',
+          tx.foreignCurrency ?? '',
           tx.bankName ?? '',
           tx.slipRefId ?? '',
           tx.tags,
@@ -68,10 +70,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       return true;
     }).toList();
 
-    final hasExtraFilter = _bankCodeFilter != null || _tagFilter != null;
-    final filteredExpenseSum = filtered
-        .where((t) => t.type == TransactionType.expense)
-        .fold(0.0, (sum, t) => sum + t.amount);
+    final hasExtraFilter = _bankCodeFilter != null ||
+        _tagFilter != null ||
+        _typeFilter == TransactionType.invest;
+    final filteredHeaderSum = _typeFilter == TransactionType.invest
+        ? filtered
+            .where((t) => t.type == TransactionType.invest)
+            .fold(0.0, (sum, t) => sum + t.amount)
+        : filtered
+            .where((t) => t.type == TransactionType.expense)
+            .fold(0.0, (sum, t) => sum + t.amount);
 
     // Group by calendar day
     final grouped = <DateTime, List<TransactionModel>>{};
@@ -91,13 +99,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 padding: const EdgeInsets.only(right: 10),
                 child: Text(
                   AppStrings.formatBaht(
-                    filteredExpenseSum,
+                    filteredHeaderSum,
                     hide: provider.hideBalances,
                     compact: true,
                   ),
                   style: AppTheme.numericStyle.copyWith(
                     fontSize: 13.5,
-                    color: AppColors.expenseColor(isDark),
+                    color: _typeFilter == TransactionType.invest
+                        ? AppColors.investColor(isDark)
+                        : AppColors.expenseColor(isDark),
                   ),
                 ),
               ),
@@ -137,7 +147,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               controller: _searchCtrl,
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
-                hintText: s.t('ค้นหา...', 'Search...'),
+                hintText: s.t('ค้นหา (เช่น USD, VOO, ชื่อร้าน)...', 'Search...'),
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(
@@ -184,6 +194,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   selected: _typeFilter == TransactionType.income,
                   onSelected: (v) => setState(
                     () => _typeFilter = v ? TransactionType.income : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: Text(s.invest),
+                  selected: _typeFilter == TransactionType.invest,
+                  onSelected: (v) => setState(
+                    () => _typeFilter = v ? TransactionType.invest : null,
                   ),
                 ),
                 const SizedBox(width: 8),

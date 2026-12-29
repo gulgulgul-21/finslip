@@ -20,7 +20,7 @@ class SettingsScreen extends StatelessWidget {
       showDragHandle: true,
       builder: (ctx) => Consumer<AppProvider>(
         builder: (ctx, p, _) => DefaultTabController(
-          length: 2,
+          length: 3,
           child: SizedBox(
             height: MediaQuery.of(ctx).size.height * 0.78,
             child: Column(
@@ -50,6 +50,7 @@ class SettingsScreen extends StatelessWidget {
                   tabs: [
                     Tab(text: s.t('รายจ่าย', 'Expense')),
                     Tab(text: s.t('รายรับ', 'Income')),
+                    Tab(text: s.t('ลงทุน/ออม', 'Invest')),
                   ],
                 ),
                 Expanded(
@@ -57,6 +58,7 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       _buildCategoryList(ctx, p, CategoryKind.expense),
                       _buildCategoryList(ctx, p, CategoryKind.income),
+                      _buildCategoryList(ctx, p, CategoryKind.invest),
                     ],
                   ),
                 ),

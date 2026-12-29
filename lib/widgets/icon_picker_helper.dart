@@ -27,12 +27,16 @@ class AppIcons {
     'transfer_out': Icons.swap_horiz_rounded,
     'other_expense': Icons.category_rounded,
 
-    // Income categories
+    // Income & Investment categories
     'salary': Icons.work_rounded,
     'bonus': Icons.workspace_premium_rounded,
     'freelance': Icons.laptop_mac_rounded,
     'business': Icons.storefront_rounded,
     'investment': Icons.trending_up_rounded,
+    'us_stock': Icons.show_chart_rounded,
+    'currency': Icons.currency_exchange_rounded,
+    'gold': Icons.diamond_rounded,
+    'crypto': Icons.currency_bitcoin_rounded,
     'dividend': Icons.savings_rounded,
     'refund': Icons.replay_rounded,
     'other_income': Icons.attach_money_rounded,
@@ -84,7 +88,12 @@ class AppIcons {
     'bonus',
     'freelance',
     'business',
+    'us_stock',
     'investment',
+    'currency',
+    'gold',
+    'crypto',
+    'savings',
     'dividend',
     'refund',
     'other_income',
@@ -113,6 +122,9 @@ class AppIcons {
 
   static const List<String> folderKeys = [
     'folder',
+    'us_stock',
+    'investment',
+    'currency',
     'travel',
     'vacation',
     'mountain',

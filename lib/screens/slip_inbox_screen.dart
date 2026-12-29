@@ -132,15 +132,13 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
       builder: (ctx) => Consumer<AppProvider>(
         builder: (ctx, p, _) => StatefulBuilder(
           builder: (ctx, setModalState) {
-            final cats = p.categories
-                .where(
-                  (c) =>
-                      c.kind ==
-                      (selectedType == TransactionType.income
-                          ? CategoryKind.income
-                          : CategoryKind.expense),
-                )
-                .toList();
+            final desiredKind = selectedType == TransactionType.income
+                ? CategoryKind.income
+                : (selectedType == TransactionType.invest
+                    ? CategoryKind.invest
+                    : CategoryKind.expense);
+            final cats =
+                p.categories.where((c) => c.kind == desiredKind).toList();
             if (!cats.any((c) => c.id == selectedCategoryId) &&
                 cats.isNotEmpty) {
               selectedCategoryId = cats.first.id;
@@ -167,18 +165,27 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                     ),
                     const SizedBox(height: 14),
                     SegmentedButton<TransactionType>(
+                      showSelectedIcon: false,
                       segments: [
                         ButtonSegment(
                           value: TransactionType.expense,
-                          label: Text(s.expense),
+                          label: Text(s.expense,
+                              style: const TextStyle(fontSize: 12)),
                         ),
                         ButtonSegment(
                           value: TransactionType.income,
-                          label: Text(s.income),
+                          label: Text(s.income,
+                              style: const TextStyle(fontSize: 12)),
+                        ),
+                        ButtonSegment(
+                          value: TransactionType.invest,
+                          label: Text(s.t('ลงทุน', 'Invest'),
+                              style: const TextStyle(fontSize: 12)),
                         ),
                         ButtonSegment(
                           value: TransactionType.transfer,
-                          label: Text(s.transfer),
+                          label: Text(s.t('โอน', 'Transfer'),
+                              style: const TextStyle(fontSize: 12)),
                         ),
                       ],
                       selected: {selectedType},
@@ -234,10 +241,7 @@ class _SlipInboxScreenState extends State<SlipInboxScreen> {
                             onPressed: () async {
                               final created = await showCategoryEditorSheet(
                                 ctx,
-                                initialKind:
-                                    selectedType == TransactionType.income
-                                        ? CategoryKind.income
-                                        : CategoryKind.expense,
+                                initialKind: desiredKind,
                               );
                               if (created != null) {
                                 setModalState(

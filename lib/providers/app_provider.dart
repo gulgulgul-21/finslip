@@ -341,7 +341,8 @@ class AppProvider extends ChangeNotifier {
     for (final tx in transactions) {
       if (tx.type == TransactionType.income && tx.accountId == accountId) {
         bal += tx.amount;
-      } else if (tx.type == TransactionType.expense &&
+      } else if ((tx.type == TransactionType.expense ||
+              tx.type == TransactionType.invest) &&
           tx.accountId == accountId) {
         bal -= tx.amount;
       } else if (tx.type == TransactionType.transfer) {
@@ -352,6 +353,28 @@ class AppProvider extends ChangeNotifier {
     return bal;
   }
 
+  /// Total cumulative THB allocated into Investments / Savings (`TransactionType.invest`).
+  double get totalInvested {
+    return transactions
+        .where((t) => t.type == TransactionType.invest)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  /// Available cash balance ready to spend (`Income - Expense - Invest`).
+  double get availableCashBalance {
+    double total = 0;
+    for (final tx in transactions) {
+      if (tx.type == TransactionType.income) {
+        total += tx.amount;
+      } else if (tx.type == TransactionType.expense ||
+          tx.type == TransactionType.invest) {
+        total -= tx.amount;
+      }
+    }
+    return total;
+  }
+
+  /// Total net worth including both available cash and invested capital (`Income - Expense`).
   double get totalNetWorth {
     double total = 0;
     for (final tx in transactions) {
@@ -388,6 +411,12 @@ class AppProvider extends ChangeNotifier {
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
+  double investInRange(DateTime start, DateTime endExclusive) {
+    return transactionsInRange(start, endExclusive)
+        .where((t) => t.type == TransactionType.invest)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
   Map<String, double> expenseByCategoryInRange(
     DateTime start,
     DateTime endExclusive,
@@ -399,6 +428,85 @@ class AppProvider extends ChangeNotifier {
       }
     }
     return map;
+  }
+
+  Map<String, double> investByCategoryAll() {
+    final map = <String, double>{};
+    for (final tx in transactions) {
+      if (tx.type == TransactionType.invest) {
+        map[tx.categoryId] = (map[tx.categoryId] ?? 0) + tx.amount;
+      }
+    }
+    return map;
+  }
+
+  /// Weighted-average foreign currency holdings from a transaction subset.
+  List<FxHoldingSummary> fxHoldingsFor(Iterable<TransactionModel> items) {
+    final foreignSums = <String, double>{};
+    final thbSums = <String, double>{};
+    final counts = <String, int>{};
+
+    for (final tx in items) {
+      if (!tx.hasForeignCurrency) continue;
+      final code = tx.foreignCurrency!.toUpperCase();
+      foreignSums[code] = (foreignSums[code] ?? 0) + (tx.foreignAmount ?? 0);
+      thbSums[code] = (thbSums[code] ?? 0) + tx.amount;
+      counts[code] = (counts[code] ?? 0) + 1;
+    }
+
+    final result = foreignSums.keys
+        .map(
+          (code) => FxHoldingSummary(
+            currency: code,
+            foreignTotal: foreignSums[code]!,
+            thbTotal: thbSums[code]!,
+            count: counts[code]!,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.thbTotal.compareTo(a.thbTotal));
+    return result;
+  }
+
+  List<FxHoldingSummary> get investFxHoldings => fxHoldingsFor(
+        transactions.where((t) => t.type == TransactionType.invest),
+      );
+
+  /// Aggregated investment cost by asset symbol (e.g. VOO, NVDA, GOLD).
+  List<AssetHoldingSummary> get investAssetHoldings {
+    final thbSums = <String, double>{};
+    final foreignSums = <String, double>{};
+    final currencies = <String, String>{};
+    final counts = <String, int>{};
+
+    for (final tx in transactions) {
+      if (tx.type != TransactionType.invest) continue;
+      final sym = tx.assetSymbol?.trim().toUpperCase() ?? '';
+      if (sym.isEmpty) continue;
+      thbSums[sym] = (thbSums[sym] ?? 0) + tx.amount;
+      counts[sym] = (counts[sym] ?? 0) + 1;
+      if (tx.hasForeignCurrency) {
+        final code = tx.foreignCurrency!.toUpperCase();
+        if (!currencies.containsKey(sym) || currencies[sym] == code) {
+          currencies[sym] = code;
+          foreignSums[sym] = (foreignSums[sym] ?? 0) + (tx.foreignAmount ?? 0);
+        }
+      }
+    }
+
+    final list = thbSums.keys
+        .map(
+          (sym) => AssetHoldingSummary(
+            symbol: sym,
+            thbTotal: thbSums[sym]!,
+            foreignCurrency: currencies[sym],
+            foreignTotal: foreignSums[sym],
+            count: counts[sym]!,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.thbTotal.compareTo(a.thbTotal));
+    return list;
   }
 
   Map<String, double> expenseByTagInRange(
@@ -430,6 +538,12 @@ class AppProvider extends ChangeNotifier {
   double expenseForMonth(DateTime month) {
     return transactionsForMonth(month)
         .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  double investForMonth(DateTime month) {
+    return transactionsForMonth(month)
+        .where((t) => t.type == TransactionType.invest)
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
@@ -853,8 +967,17 @@ class AppProvider extends ChangeNotifier {
 
   double totalExpenseForFolder(String folderId) {
     return transactions
-        .where((t) => t.folderId == folderId && t.type == TransactionType.expense)
+        .where(
+          (t) =>
+              t.folderId == folderId &&
+              (t.type == TransactionType.expense ||
+                  t.type == TransactionType.invest),
+        )
         .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  List<FxHoldingSummary> folderFxHoldings(String folderId) {
+    return fxHoldingsFor(transactionsForFolder(folderId));
   }
 
   Future<void> saveFolder(ExpenseFolderModel folder) async {
@@ -1063,22 +1186,29 @@ class AppProvider extends ChangeNotifier {
 
     final recent = monthTxs.take(3).map((tx) {
       final cat = categoryMap[tx.categoryId];
+      final sym = tx.assetSymbol?.trim() ?? '';
       final title = tx.merchantName?.trim().isNotEmpty == true
           ? tx.merchantName!.trim()
-          : (tx.note.trim().isNotEmpty
-              ? tx.note.trim()
-              : (tx.type == TransactionType.transfer
-                  ? s.transfer
-                  : (cat?.displayName(isThai) ?? s.expense)));
+          : (sym.isNotEmpty
+              ? sym
+              : (tx.note.trim().isNotEmpty
+                  ? tx.note.trim()
+                  : (tx.type == TransactionType.transfer
+                      ? s.transfer
+                      : (cat?.displayName(isThai) ?? s.expense))));
       final signed = tx.type == TransactionType.income
           ? tx.amount
-          : (tx.type == TransactionType.transfer ? tx.amount : -tx.amount);
+          : (tx.type == TransactionType.transfer ||
+                  tx.type == TransactionType.invest
+              ? tx.amount
+              : -tx.amount);
       return {
         'title': title,
         'amount': AppStrings.formatBaht(
           signed,
           hide: hideBalances,
-          showSign: tx.type != TransactionType.transfer,
+          showSign: tx.type != TransactionType.transfer &&
+              tx.type != TransactionType.invest,
           compact: true,
         ),
       };
@@ -1121,4 +1251,36 @@ class AppProvider extends ChangeNotifier {
     await db.loadDemoData();
     await reloadAll();
   }
+}
+
+class FxHoldingSummary {
+  final String currency;
+  final double foreignTotal;
+  final double thbTotal;
+  final int count;
+
+  const FxHoldingSummary({
+    required this.currency,
+    required this.foreignTotal,
+    required this.thbTotal,
+    required this.count,
+  });
+
+  double get avgRate => foreignTotal > 0 ? thbTotal / foreignTotal : 0.0;
+}
+
+class AssetHoldingSummary {
+  final String symbol;
+  final double thbTotal;
+  final String? foreignCurrency;
+  final double? foreignTotal;
+  final int count;
+
+  const AssetHoldingSummary({
+    required this.symbol,
+    required this.thbTotal,
+    this.foreignCurrency,
+    this.foreignTotal,
+    required this.count,
+  });
 }

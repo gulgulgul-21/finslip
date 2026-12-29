@@ -17,6 +17,8 @@ class AppColors {
   static const Color expenseDark = Color(0xFFF87171);
   static const Color transfer = Color(0xFF2563EB);
   static const Color transferDark = Color(0xFF60A5FA);
+  static const Color invest = Color(0xFF7C3AED);
+  static const Color investDark = Color(0xFFA78BFA);
   static const Color warning = Color(0xFFD97706);
 
   // Bento Off-White Light Palette (#f6f7f4 canvas)
@@ -76,9 +78,23 @@ class AppColors {
   static const Color peachSubInkDark = Color(0xFFD6A585);
   static const Color peachAccentDark = Color(0xFFFB923C);
 
+  // 4) Bento Soft Lavender Card (Investments / FX Portfolio)
+  static const Color lavenderBgLight = Color(0xFFEAE2FF);
+  static const Color lavenderBorderLight = Color(0xFFD9CCFE);
+  static const Color lavenderInkLight = Color(0xFF3B1E78);
+  static const Color lavenderSubInkLight = Color(0xFF6348A3);
+  static const Color lavenderAccentLight = Color(0xFF7C3AED);
+
+  static const Color lavenderBgDark = Color(0xFF201836);
+  static const Color lavenderBorderDark = Color(0xFF362859);
+  static const Color lavenderInkDark = Color(0xFFE4DAFF);
+  static const Color lavenderSubInkDark = Color(0xFFB19CE6);
+  static const Color lavenderAccentDark = Color(0xFFA78BFA);
+
   static Color incomeColor(bool isDark) => isDark ? incomeDark : income;
   static Color expenseColor(bool isDark) => isDark ? expenseDark : expense;
   static Color transferColor(bool isDark) => isDark ? transferDark : transfer;
+  static Color investColor(bool isDark) => isDark ? investDark : invest;
 }
 
 class BentoCardColors {
@@ -158,6 +174,26 @@ class BentoCardColors {
           pillBg: Colors.white.withValues(alpha: 0.80),
           accent: AppColors.peachAccentLight,
           track: Colors.white.withValues(alpha: 0.65),
+        );
+
+  static BentoCardColors lavender(bool isDark) => isDark
+      ? BentoCardColors(
+          bg: AppColors.lavenderBgDark,
+          border: AppColors.lavenderBorderDark,
+          ink: AppColors.lavenderInkDark,
+          subInk: AppColors.lavenderSubInkDark,
+          pillBg: const Color(0xFF140F24).withValues(alpha: 0.86),
+          accent: AppColors.lavenderAccentDark,
+          track: AppColors.lavenderInkDark.withValues(alpha: 0.16),
+        )
+      : BentoCardColors(
+          bg: AppColors.lavenderBgLight,
+          border: AppColors.lavenderBorderLight,
+          ink: AppColors.lavenderInkLight,
+          subInk: AppColors.lavenderSubInkLight,
+          pillBg: Colors.white.withValues(alpha: 0.82),
+          accent: AppColors.lavenderAccentLight,
+          track: AppColors.lavenderInkLight.withValues(alpha: 0.14),
         );
 }
 

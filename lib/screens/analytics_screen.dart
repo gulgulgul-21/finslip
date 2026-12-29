@@ -9,6 +9,7 @@ import '../models/transaction_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_picker_helper.dart';
+import 'add_edit_transaction_screen.dart';
 import 'folder_detail_screen.dart';
 import 'settings_screen.dart';
 
@@ -702,6 +703,281 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 ],
               ),
             ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // 4) BENTO LAVENDER INVESTMENT & FX PORTFOLIO CARD (border-radius 24px)
+          Builder(
+            builder: (_) {
+              final lavender = BentoCardColors.lavender(isDark);
+              final totalInvested = provider.totalInvested;
+              final monthInvested =
+                  provider.investForMonth(provider.selectedMonth);
+              final fxHoldings = provider.investFxHoldings;
+              final assetHoldings = provider.investAssetHoldings;
+              final investByCat = provider.investByCategoryAll().entries.toList()
+                ..sort((a, b) => b.value.compareTo(a.value));
+
+              return Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: lavender.bg,
+                  borderRadius: BorderRadius.circular(AppTheme.heroRadius),
+                  border: Border.all(color: lavender.border, width: 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            s.t('พอร์ตลงทุน / ออมสะสม',
+                                'INVESTMENT PORTFOLIO'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                              color: lavender.subInk,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AddEditTransactionScreen(
+                                  initialType: TransactionType.invest,
+                                ),
+                              ),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lavender.pillBg,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.add_rounded,
+                                  size: 14,
+                                  color: lavender.ink,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  s.t('ลงทุน', 'Invest'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: lavender.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          AppStrings.formatBaht(
+                            totalInvested,
+                            hide: provider.hideBalances,
+                            compact: true,
+                          ),
+                          style: AppTheme.heroNumericStyle(
+                            fontSize: 32,
+                            color: lavender.ink,
+                            letterSpacing: -0.9,
+                          ),
+                        ),
+                        if (monthInvested > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lavender.pillBg,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              '${s.t('รอบนี้', 'Cycle')} +${AppStrings.formatBaht(monthInvested, hide: provider.hideBalances, compact: true)}',
+                              style: AppTheme.numericStyle.copyWith(
+                                fontSize: 11,
+                                color: lavender.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (fxHoldings.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ...fxHoldings.map(
+                        (fx) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lavender.pillBg,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: lavender.accent
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    fx.currency,
+                                    style: AppTheme.numericStyle.copyWith(
+                                      fontSize: 11,
+                                      color: lavender.accent,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        AppStrings.formatForeignAmount(
+                                          fx.currency,
+                                          fx.foreignTotal,
+                                          hide: provider.hideBalances,
+                                        ),
+                                        style: AppTheme.numericStyle.copyWith(
+                                          fontSize: 15,
+                                          color: lavender.ink,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${s.t('ต้นทุนเฉลี่ย', 'Avg')} ฿${fx.avgRate.toStringAsFixed(2)}/${fx.currency}',
+                                        style: AppTheme.numericStyle.copyWith(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: lavender.subInk,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  AppStrings.formatBaht(
+                                    fx.thbTotal,
+                                    hide: provider.hideBalances,
+                                    compact: true,
+                                  ),
+                                  style: AppTheme.numericStyle.copyWith(
+                                    fontSize: 13.5,
+                                    color: lavender.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (assetHoldings.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: assetHoldings.take(6).map((a) {
+                          final sub = a.foreignCurrency != null &&
+                                  (a.foreignTotal ?? 0) > 0
+                              ? AppStrings.formatForeignAmount(
+                                  a.foreignCurrency!,
+                                  a.foreignTotal!,
+                                  hide: provider.hideBalances,
+                                  compact: true,
+                                )
+                              : AppStrings.formatBaht(
+                                  a.thbTotal,
+                                  hide: provider.hideBalances,
+                                  compact: true,
+                                );
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lavender.pillBg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${a.symbol} · $sub',
+                              style: AppTheme.numericStyle.copyWith(
+                                fontSize: 11.5,
+                                color: lavender.ink,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ] else if (investByCat.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: investByCat.take(4).map((e) {
+                          final cat = provider.categoryMap[e.key];
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: lavender.pillBg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${cat?.displayName(provider.isThai) ?? e.key} · ${AppStrings.formatBaht(e.value, hide: provider.hideBalances, compact: true)}',
+                              style: AppTheme.numericStyle.copyWith(
+                                fontSize: 11.5,
+                                color: lavender.ink,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
 
           const SizedBox(height: 20),

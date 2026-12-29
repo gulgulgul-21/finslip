@@ -15,7 +15,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 4;
+  static const _dbVersion = 5;
 
   Database? _db;
   final String? customPath;
@@ -65,6 +65,21 @@ class DatabaseHelper {
     if (oldVersion < 4) {
       await _safeAddColumn(db, 'transactions', 'folder_id TEXT');
       await _createV4Tables(db);
+    }
+    if (oldVersion < 5) {
+      await _safeAddColumn(db, 'transactions', 'foreign_currency TEXT');
+      await _safeAddColumn(db, 'transactions', 'foreign_amount REAL');
+      await _safeAddColumn(db, 'transactions', 'exchange_rate REAL');
+      await _safeAddColumn(db, 'transactions', 'asset_symbol TEXT');
+      final batch = db.batch();
+      for (final cat in SeedData.defaultInvestmentCategories()) {
+        batch.insert(
+          'categories',
+          cat.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await batch.commit(noResult: true);
     }
   }
 
@@ -162,6 +177,10 @@ class DatabaseHelper {
         is_auto_detected INTEGER NOT NULL DEFAULT 0,
         tags TEXT NOT NULL DEFAULT '',
         folder_id TEXT,
+        foreign_currency TEXT,
+        foreign_amount REAL,
+        exchange_rate REAL,
+        asset_symbol TEXT,
         created_at INTEGER NOT NULL
       )
     ''');

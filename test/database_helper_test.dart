@@ -153,4 +153,118 @@ void main() {
 
     await dbHelper.close();
   });
+
+  test('Investment & FX transactions exclude budget spend and compute weighted-average FX rate', () async {
+    SharedPreferences.setMockInitialValues({'auto_scan_on_open': false});
+
+    final dbHelper = DatabaseHelper(
+      customPath: inMemoryDatabasePath,
+      customFactory: databaseFactoryFfi,
+    );
+    final provider = AppProvider(databaseHelper: dbHelper);
+    await provider.initialize();
+
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+
+    // Seed income (฿50,000) and real expense (฿5,000)
+    await provider.saveTransaction(
+      TransactionModel(
+        id: 'inc_1',
+        type: TransactionType.income,
+        amount: 50000,
+        categoryId: 'cat_salary',
+        accountId: 'acc_kbank',
+        dateTime: now,
+        createdAt: now,
+      ),
+    );
+    await provider.saveTransaction(
+      TransactionModel(
+        id: 'exp_1',
+        type: TransactionType.expense,
+        amount: 5000,
+        categoryId: 'cat_food',
+        accountId: 'acc_kbank',
+        dateTime: now,
+        createdAt: now,
+      ),
+    );
+
+    // Create a portfolio folder for US stocks
+    final usFolder = ExpenseFolderModel(
+      id: 'folder_us_stocks',
+      name: 'พอร์ตหุ้น US',
+      iconKey: 'us_stock',
+      colorValue: 0xFF7C3AED,
+      createdAt: now,
+    );
+    await provider.saveFolder(usFolder);
+
+    // Buy $300 USD @ 34.00 (฿10,200) and $200 USD @ 33.00 (฿6,600)
+    await provider.saveTransaction(
+      TransactionModel(
+        id: 'inv_1',
+        type: TransactionType.invest,
+        amount: 10200,
+        categoryId: 'cat_inv_us_stock',
+        accountId: 'acc_kbank',
+        dateTime: now,
+        merchantName: 'Dime!',
+        folderId: usFolder.id,
+        foreignCurrency: 'USD',
+        foreignAmount: 300,
+        exchangeRate: 34.0,
+        assetSymbol: 'VOO',
+        createdAt: now,
+      ),
+    );
+    await provider.saveTransaction(
+      TransactionModel(
+        id: 'inv_2',
+        type: TransactionType.invest,
+        amount: 6600,
+        categoryId: 'cat_inv_us_stock',
+        accountId: 'acc_kbank',
+        dateTime: now,
+        merchantName: 'Dime!',
+        folderId: usFolder.id,
+        foreignCurrency: 'USD',
+        foreignAmount: 200,
+        exchangeRate: 33.0,
+        assetSymbol: 'VOO',
+        createdAt: now,
+      ),
+    );
+
+    // Verify math:
+    // - Expense remains ฿5,000 (investments NEVER inflate expense or eat budget)
+    expect(provider.expenseForMonth(month), closeTo(5000, 0.01));
+    // - Total invested = ฿16,800
+    expect(provider.totalInvested, closeTo(16800, 0.01));
+    expect(provider.investForMonth(month), closeTo(16800, 0.01));
+    // - Available cash = 50,000 - 5,000 - 16,800 = ฿28,200
+    expect(provider.availableCashBalance, closeTo(28200, 0.01));
+    // - Net worth = 50,000 - 5,000 = ฿45,000
+    expect(provider.totalNetWorth, closeTo(45000, 0.01));
+
+    // Weighted average FX rate: 16,800 / 500 USD = ฿33.60/USD
+    final fx = provider.investFxHoldings;
+    expect(fx.length, 1);
+    expect(fx.first.currency, 'USD');
+    expect(fx.first.foreignTotal, closeTo(500, 0.01));
+    expect(fx.first.avgRate, closeTo(33.60, 0.01));
+
+    // Asset symbol summary
+    final assets = provider.investAssetHoldings;
+    expect(assets.length, 1);
+    expect(assets.first.symbol, 'VOO');
+    expect(assets.first.foreignTotal, closeTo(500, 0.01));
+
+    // Folder sums invest items and computes FX holdings
+    expect(provider.totalExpenseForFolder('folder_us_stocks'), closeTo(16800, 0.01));
+    expect(provider.folderFxHoldings('folder_us_stocks').first.foreignTotal, closeTo(500, 0.01));
+
+    await dbHelper.close();
+  });
 }

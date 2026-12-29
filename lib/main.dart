@@ -179,6 +179,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       HomeScreen(
         onOpenTransactionsTab: () => setState(() => _currentIndex = 2),
         onOpenPlanningTab: () => setState(() => _currentIndex = 3),
+        onOpenAnalyticsTab: () => setState(() => _currentIndex = 1),
       ),
       const AnalyticsScreen(),
       const TransactionsScreen(),

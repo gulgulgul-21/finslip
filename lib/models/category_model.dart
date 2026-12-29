@@ -1,6 +1,7 @@
 enum CategoryKind {
   expense,
-  income;
+  income,
+  invest;
 
   static CategoryKind fromString(String value) {
     return CategoryKind.values.firstWhere(

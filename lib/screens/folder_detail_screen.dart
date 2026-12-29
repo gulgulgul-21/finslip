@@ -149,7 +149,11 @@ class FolderDetailScreen extends StatelessWidget {
     final provider = context.read<AppProvider>();
     final s = provider.strings;
     final candidates = provider.transactions
-        .where((t) => t.type == TransactionType.expense)
+        .where(
+          (t) =>
+              t.type == TransactionType.expense ||
+              t.type == TransactionType.invest,
+        )
         .toList();
     final selectedIds = candidates
         .where((t) => t.folderId == folder.id)
@@ -171,7 +175,7 @@ class FolderDetailScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      s.t('เลือกรายการเข้าโฟลเดอร์', 'Select Expenses'),
+                      s.t('เลือกรายการเข้าโฟลเดอร์', 'Select Items'),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -211,10 +215,12 @@ class FolderDetailScreen extends StatelessWidget {
                           final cat = provider.categoryMap[tx.categoryId];
                           final title = tx.merchantName?.trim().isNotEmpty == true
                               ? tx.merchantName!
-                              : (tx.note.trim().isNotEmpty
-                                  ? tx.note
-                                  : (cat?.displayName(provider.isThai) ??
-                                      s.expense));
+                              : (tx.assetSymbol?.trim().isNotEmpty == true
+                                  ? tx.assetSymbol!
+                                  : (tx.note.trim().isNotEmpty
+                                      ? tx.note
+                                      : (cat?.displayName(provider.isThai) ??
+                                          s.expense)));
                           final checked = selectedIds.contains(tx.id);
                           return CheckboxListTile(
                             value: checked,
@@ -274,6 +280,7 @@ class FolderDetailScreen extends StatelessWidget {
 
     final folderTxs = provider.transactionsForFolder(folder.id);
     final totalSpent = provider.totalExpenseForFolder(folder.id);
+    final folderFx = provider.folderFxHoldings(folder.id);
     final color = Color(folder.colorValue);
 
     return Scaffold(
@@ -285,8 +292,11 @@ class FolderDetailScreen extends StatelessWidget {
             onPressed: () => showFolderEditorSheet(context, existing: folder),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline_rounded,
-                size: 20, color: AppColors.expense),
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 20,
+              color: AppColors.expenseColor(isDark),
+            ),
             onPressed: () async {
               await provider.deleteFolder(folder.id);
               if (context.mounted) Navigator.pop(context);
@@ -301,50 +311,85 @@ class FolderDetailScreen extends StatelessWidget {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      AppIcons.fromKey(folder.iconKey),
-                      color: color,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.t('ยอดจ่ายรวม', 'Total Spent'),
-                          style: TextStyle(fontSize: 12, color: secondaryText),
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          AppStrings.formatBaht(
-                            totalSpent,
-                            hide: provider.hideBalances,
-                            compact: true,
+                        child: Icon(
+                          AppIcons.fromKey(folder.iconKey),
+                          color: color,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.t('ยอดรวมทั้งหมด', 'Total'),
+                              style:
+                                  TextStyle(fontSize: 12, color: secondaryText),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              AppStrings.formatBaht(
+                                totalSpent,
+                                hide: provider.hideBalances,
+                                compact: true,
+                              ),
+                              style: AppTheme.heroNumericStyle(
+                                fontSize: 28,
+                                letterSpacing: -0.7,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        s.t('${folderTxs.length} รายการ',
+                            '${folderTxs.length} items'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (folderFx.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: folderFx.map((fx) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
                           ),
-                          style: AppTheme.numericStyle.copyWith(fontSize: 28),
-                        ),
-                      ],
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkSurfaceElevated
+                                : AppColors.lightSurfaceElevated,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${AppStrings.formatForeignAmount(fx.currency, fx.foreignTotal, hide: provider.hideBalances)} ${fx.currency} · ${s.t('เฉลี่ย', 'avg')} ฿${fx.avgRate.toStringAsFixed(2)}',
+                            style: AppTheme.numericStyle.copyWith(fontSize: 11.5),
+                          ),
+                        );
+                      }).toList(),
                     ),
-                  ),
-                  Text(
-                    s.t('${folderTxs.length} รายการ', '${folderTxs.length} items'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: secondaryText,
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),

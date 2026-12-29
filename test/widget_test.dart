@@ -39,20 +39,25 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    // 1) Home — Hero Mint Card
+    // 1) Home — Hero Mint Card + Investment Portfolio strip (from demo USD trade)
     expect(find.text('Money Track'), findsOneWidget);
     expect(find.text('ยอดคงเหลือสุทธิ'), findsOneWidget);
     expect(find.text('รายรับรวม'), findsOneWidget);
     expect(find.text('รายจ่ายรวม'), findsOneWidget);
+    expect(find.text('พอร์ตลงทุน / ออมสะสม'), findsOneWidget);
 
-    // Verify Light Theme Bento off-white background (#f6f7f4)
+    // Verify Light & Dark Bento backgrounds
     expect(AppTheme.lightTheme().scaffoldBackgroundColor, const Color(0xFFF6F7F4));
     expect(AppTheme.darkTheme().scaffoldBackgroundColor, const Color(0xFF0C110E));
 
-    // 2) Switch to Insights tab — Hero Sky Blue Card & Folders
+    // 2) Switch to Insights tab — Hero Sky Blue Card, Lavender Investment Portfolio & Folders
     await tester.tap(find.text('วิเคราะห์'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('YOUR DAILY RHYTHM'), findsOneWidget);
+    expect(find.text('พอร์ตลงทุน / ออมสะสม'), findsWidgets);
+    expect(find.text('USD'), findsWidgets);
+    await tester.drag(find.text('YOUR DAILY RHYTHM'), const Offset(0, -450));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('โฟลเดอร์รวมยอด'), findsOneWidget);
 
     // 3) Switch to To-Do tab — Hero Warm Peach Card

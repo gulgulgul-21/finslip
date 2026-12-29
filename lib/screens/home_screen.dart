@@ -15,11 +15,13 @@ import 'slip_inbox_screen.dart';
 class HomeScreen extends StatelessWidget {
   final VoidCallback onOpenTransactionsTab;
   final VoidCallback onOpenPlanningTab;
+  final VoidCallback? onOpenAnalyticsTab;
 
   const HomeScreen({
     super.key,
     required this.onOpenTransactionsTab,
     required this.onOpenPlanningTab,
+    this.onOpenAnalyticsTab,
   });
 
   void _showQuickBudgetSheet(
@@ -103,9 +105,13 @@ class HomeScreen extends StatelessWidget {
     final mint = BentoCardColors.mint(isDark);
     final incomeColor = AppColors.incomeColor(isDark);
     final expenseColor = AppColors.expenseColor(isDark);
+    final investColor = AppColors.investColor(isDark);
 
     final monthIncome = provider.incomeForMonth(provider.selectedMonth);
     final monthExpense = provider.expenseForMonth(provider.selectedMonth);
+    final monthInvest = provider.investForMonth(provider.selectedMonth);
+    final totalInvested = provider.totalInvested;
+    final topFx = provider.investFxHoldings.firstOrNull;
     final netCashflow = monthIncome - monthExpense;
     final monthTx = provider.transactionsForMonth(provider.selectedMonth);
     final recentTx = monthTx.take(7).toList();
@@ -195,7 +201,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 1) HERO MINT CARD (#c6ea9f / text #1b3b24, border-radius 24px)
-          // Shows Net Balance, Total Income, Total Expense & Budget Remaining
+          // Shows Available Balance, Income, Expense, Invested Portfolio & Budget Remaining
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -239,10 +245,10 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
 
-                // Hero Balance Amount (SF Pro Rounded + tabular-nums)
+                // Hero Balance Amount (Available Cash = Income - Expense - Invest)
                 Text(
                   AppStrings.formatBaht(
-                    provider.totalNetWorth,
+                    provider.availableCashBalance,
                     hide: provider.hideBalances,
                   ),
                   style: AppTheme.heroNumericStyle(
@@ -290,6 +296,87 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+
+                // Compact Investment & FX Summary Pill (only when user has investments)
+                if (totalInvested > 0 || monthInvest > 0) ...[
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: onOpenAnalyticsTab,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: mint.pillBg,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: investColor.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.trending_up_rounded,
+                              size: 15,
+                              color: investColor,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.t('พอร์ตลงทุน / ออมสะสม',
+                                      'Investment Portfolio'),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: mint.subInk,
+                                  ),
+                                ),
+                                if (topFx != null)
+                                  Text(
+                                    '${AppStrings.formatForeignAmount(topFx.currency, topFx.foreignTotal, hide: provider.hideBalances, compact: true)} ${topFx.currency} · ${s.t('เฉลี่ย', 'avg')} ฿${topFx.avgRate.toStringAsFixed(2)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.numericStyle.copyWith(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: investColor,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            AppStrings.formatBaht(
+                              totalInvested,
+                              hide: provider.hideBalances,
+                              compact: true,
+                            ),
+                            style: AppTheme.numericStyle.copyWith(
+                              fontSize: 14.5,
+                              color: investColor,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: mint.subInk,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 12),
 

@@ -32,37 +32,52 @@ class TransactionTile extends StatelessWidget {
     final cat = provider.categoryMap[transaction.categoryId];
 
     final isIncome = transaction.type == TransactionType.income;
+    final isInvest = transaction.type == TransactionType.invest;
     final isTransfer = transaction.type == TransactionType.transfer;
 
     final Color badgeColor = isTransfer
         ? AppColors.transferColor(isDark)
-        : Color(cat?.colorValue ?? 0xFF18181B);
+        : (isInvest
+            ? Color(cat?.colorValue ?? AppColors.invest.toARGB32())
+            : Color(cat?.colorValue ?? 0xFF18181B));
 
     final IconData iconData = isTransfer
         ? Icons.swap_horiz_rounded
-        : AppIcons.fromKey(cat?.iconKey ?? 'other_expense');
+        : AppIcons.fromKey(
+            cat?.iconKey ?? (isInvest ? 'us_stock' : 'other_expense'),
+          );
 
     final Color amountColor = isIncome
         ? AppColors.incomeColor(isDark)
-        : (isTransfer
-            ? AppColors.transferColor(isDark)
-            : theme.colorScheme.onSurface);
+        : (isInvest
+            ? AppColors.investColor(isDark)
+            : (isTransfer
+                ? AppColors.transferColor(isDark)
+                : theme.colorScheme.onSurface));
 
-    final catName = cat?.displayName(provider.isThai) ?? s.expense;
+    final catName = cat?.displayName(provider.isThai) ??
+        (isInvest ? s.invest : s.expense);
     final merchant = transaction.merchantName?.trim() ?? '';
+    final assetSym = transaction.assetSymbol?.trim().toUpperCase() ?? '';
     final note = transaction.note.trim();
 
-    final String primaryTitle = merchant.isNotEmpty
-        ? merchant
-        : (note.isNotEmpty
-            ? note
-            : (isTransfer ? s.t('โอนตัวเอง', 'Transfer') : catName));
+    final String primaryTitle;
+    if (isInvest && assetSym.isNotEmpty) {
+      primaryTitle =
+          merchant.isNotEmpty ? '$assetSym · $merchant' : assetSym;
+    } else if (merchant.isNotEmpty) {
+      primaryTitle = merchant;
+    } else if (note.isNotEmpty) {
+      primaryTitle = note;
+    } else if (isTransfer) {
+      primaryTitle = s.transfer;
+    } else {
+      primaryTitle = catName;
+    }
 
-    // Crisp short bank label (e.g. KBANK, BBL, SCB) instead of verbose bank string
     final shortBank = SeedData.bankByCode(transaction.bankCode)?.shortName ??
         transaction.bankName?.trim();
 
-    // Never repeat primaryTitle in subtitle; keep subtitle ultra-clean (max 2 items)
     final subtitleParts = <String>[];
     if (!isTransfer && primaryTitle != catName) {
       subtitleParts.add(catName);
@@ -76,9 +91,10 @@ class TransactionTile extends StatelessWidget {
 
     final signedAmount = isIncome
         ? transaction.amount
-        : (isTransfer ? transaction.amount : -transaction.amount);
+        : ((isTransfer || isInvest) ? transaction.amount : -transaction.amount);
 
     final tags = AppProvider.parseTags(transaction.tags);
+    final hasFx = transaction.hasForeignCurrency;
 
     return InkWell(
       onTap: onTap,
@@ -91,7 +107,7 @@ class TransactionTile extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: badgeColor.withValues(alpha: isDark ? 0.16 : 0.10),
+                color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.11),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(iconData, color: badgeColor, size: 20),
@@ -161,16 +177,33 @@ class TransactionTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              AppStrings.formatBaht(
-                signedAmount,
-                hide: provider.hideBalances,
-                showSign: !isTransfer,
-              ),
-              style: AppTheme.numericStyle.copyWith(
-                fontSize: 15,
-                color: amountColor,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  AppStrings.formatBaht(
+                    signedAmount,
+                    hide: provider.hideBalances,
+                    showSign: !isTransfer && !isInvest,
+                  ),
+                  style: AppTheme.numericStyle.copyWith(
+                    fontSize: 15,
+                    color: amountColor,
+                  ),
+                ),
+                if (hasFx)
+                  Text(
+                    '${AppStrings.formatForeignAmount(transaction.foreignCurrency!, transaction.foreignAmount!, hide: provider.hideBalances, compact: true)} ${transaction.foreignCurrency!.toUpperCase()}'
+                    '${(transaction.exchangeRate ?? 0) > 0 ? ' @${transaction.exchangeRate!.toStringAsFixed(2)}' : ''}',
+                    style: AppTheme.numericStyle.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: isInvest
+                          ? AppColors.investColor(isDark)
+                          : secondaryText,
+                    ),
+                  ),
+              ],
             ),
           ],
         ),

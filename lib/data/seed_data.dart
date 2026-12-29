@@ -419,6 +419,75 @@ class SeedData {
       isDefault: true,
       sortOrder: 5,
     ),
+
+    // Investments & Savings
+    ..._investmentCategories,
+  ];
+
+  static List<CategoryModel> defaultInvestmentCategories() =>
+      _investmentCategories;
+
+  static const List<CategoryModel> _investmentCategories = [
+    CategoryModel(
+      id: 'cat_inv_us_stock',
+      nameTh: 'หุ้นต่างประเทศ',
+      nameEn: 'US / Global Stocks',
+      kind: CategoryKind.invest,
+      iconKey: 'us_stock',
+      colorValue: 0xFF7C3AED,
+      isDefault: true,
+      sortOrder: 0,
+    ),
+    CategoryModel(
+      id: 'cat_inv_th_stock',
+      nameTh: 'หุ้นไทย / กองทุน',
+      nameEn: 'Stocks & Funds',
+      kind: CategoryKind.invest,
+      iconKey: 'investment',
+      colorValue: 0xFF4F46E5,
+      isDefault: true,
+      sortOrder: 1,
+    ),
+    CategoryModel(
+      id: 'cat_inv_fx',
+      nameTh: 'แลกเงินต่างประเทศ',
+      nameEn: 'Foreign Currency',
+      kind: CategoryKind.invest,
+      iconKey: 'currency',
+      colorValue: 0xFF0284C7,
+      isDefault: true,
+      sortOrder: 2,
+    ),
+    CategoryModel(
+      id: 'cat_inv_gold',
+      nameTh: 'ทองคำ',
+      nameEn: 'Gold',
+      kind: CategoryKind.invest,
+      iconKey: 'gold',
+      colorValue: 0xFFD97706,
+      isDefault: true,
+      sortOrder: 3,
+    ),
+    CategoryModel(
+      id: 'cat_inv_crypto',
+      nameTh: 'คริปโต',
+      nameEn: 'Crypto',
+      kind: CategoryKind.invest,
+      iconKey: 'crypto',
+      colorValue: 0xFFF59E0B,
+      isDefault: true,
+      sortOrder: 4,
+    ),
+    CategoryModel(
+      id: 'cat_inv_saving',
+      nameTh: 'เงินออม / ฝากประจำ',
+      nameEn: 'Savings & Deposit',
+      kind: CategoryKind.invest,
+      iconKey: 'savings',
+      colorValue: 0xFF0D9488,
+      isDefault: true,
+      sortOrder: 5,
+    ),
   ];
 
   static List<MerchantRuleModel> defaultMerchantRules() {
@@ -761,6 +830,22 @@ class SeedData {
         accountId: 'acc_scb',
         dateTime: DateTime(now.year, now.month - 2, 18, 16, 0),
         note: 'ค่าใช้จ่าย 2 เดือนก่อน',
+        createdAt: now,
+      ),
+      TransactionModel(
+        id: 'demo_tx_17',
+        type: TransactionType.invest,
+        amount: 10200,
+        categoryId: 'cat_inv_us_stock',
+        accountId: 'acc_kbank',
+        dateTime: daysAgo(3, 20, 30),
+        merchantName: 'Dime! US Stocks',
+        note: 'แลก USD ซื้อ ETF ระยะยาว',
+        tags: '#ลงทุน #หุ้นUS',
+        foreignCurrency: 'USD',
+        foreignAmount: 300,
+        exchangeRate: 34.0,
+        assetSymbol: 'VOO',
         createdAt: now,
       ),
     ];

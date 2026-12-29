@@ -1,6 +1,7 @@
 enum TransactionType {
   expense,
   income,
+  invest,
   transfer;
 
   static TransactionType fromString(String value) {
@@ -28,6 +29,10 @@ class TransactionModel {
   final bool isAutoDetected;
   final String tags;
   final String? folderId;
+  final String? foreignCurrency;
+  final double? foreignAmount;
+  final double? exchangeRate;
+  final String? assetSymbol;
   final DateTime createdAt;
 
   const TransactionModel({
@@ -47,8 +52,18 @@ class TransactionModel {
     this.isAutoDetected = false,
     this.tags = '',
     this.folderId,
+    this.foreignCurrency,
+    this.foreignAmount,
+    this.exchangeRate,
+    this.assetSymbol,
     required this.createdAt,
   });
+
+  bool get hasForeignCurrency =>
+      foreignCurrency != null &&
+      foreignCurrency!.isNotEmpty &&
+      foreignCurrency != 'THB' &&
+      (foreignAmount ?? 0) > 0;
 
   TransactionModel copyWith({
     String? id,
@@ -68,6 +83,11 @@ class TransactionModel {
     String? tags,
     String? folderId,
     bool clearFolder = false,
+    String? foreignCurrency,
+    double? foreignAmount,
+    double? exchangeRate,
+    String? assetSymbol,
+    bool clearForeign = false,
     DateTime? createdAt,
   }) {
     return TransactionModel(
@@ -87,6 +107,12 @@ class TransactionModel {
       isAutoDetected: isAutoDetected ?? this.isAutoDetected,
       tags: tags ?? this.tags,
       folderId: clearFolder ? null : (folderId ?? this.folderId),
+      foreignCurrency:
+          clearForeign ? null : (foreignCurrency ?? this.foreignCurrency),
+      foreignAmount:
+          clearForeign ? null : (foreignAmount ?? this.foreignAmount),
+      exchangeRate: clearForeign ? null : (exchangeRate ?? this.exchangeRate),
+      assetSymbol: clearForeign ? null : (assetSymbol ?? this.assetSymbol),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -108,6 +134,10 @@ class TransactionModel {
     'is_auto_detected': isAutoDetected ? 1 : 0,
     'tags': tags,
     'folder_id': folderId,
+    'foreign_currency': foreignCurrency,
+    'foreign_amount': foreignAmount,
+    'exchange_rate': exchangeRate,
+    'asset_symbol': assetSymbol,
     'created_at': createdAt.millisecondsSinceEpoch,
   };
 
@@ -130,6 +160,10 @@ class TransactionModel {
     isAutoDetected: (map['is_auto_detected'] as int? ?? 0) == 1,
     tags: map['tags'] as String? ?? '',
     folderId: map['folder_id'] as String?,
+    foreignCurrency: map['foreign_currency'] as String?,
+    foreignAmount: (map['foreign_amount'] as num?)?.toDouble(),
+    exchangeRate: (map['exchange_rate'] as num?)?.toDouble(),
+    assetSymbol: map['asset_symbol'] as String?,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       map['created_at'] as int? ?? DateTime.now().millisecondsSinceEpoch,
     ),
