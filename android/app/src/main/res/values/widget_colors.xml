@@ -3,14 +3,32 @@
     <color name="widget_bg_outer">#F6F7F4</color>
     <color name="widget_border">#E5EAE0</color>
     <color name="widget_card_surface">#FFFFFF</color>
+
+    <!-- Hero Mint -->
     <color name="widget_mint_bg">#C6EA9F</color>
     <color name="widget_mint_ink">#1B3B24</color>
     <color name="widget_mint_sub">#365D40</color>
     <color name="widget_pill_bg">#EBF5E0</color>
+
+    <!-- Bento Soft Lavender (Investment / FX) -->
+    <color name="widget_lavender_bg">#EAE2FF</color>
+    <color name="widget_lavender_ink">#3B1E78</color>
+    <color name="widget_lavender_sub">#6348A3</color>
+
+    <!-- Bento Warm Peach (Bill To-Do) -->
+    <color name="widget_peach_bg">#FAD8BE</color>
+    <color name="widget_peach_ink">#5A2510</color>
+    <color name="widget_peach_sub">#8C4D2E</color>
+
+    <!-- Text & Semantic -->
     <color name="widget_text_primary">#141B16</color>
     <color name="widget_text_secondary">#667068</color>
     <color name="widget_income_text">#15803D</color>
     <color name="widget_expense_text">#C83226</color>
     <color name="widget_progress_track">#E2E7DC</color>
     <color name="widget_progress_fill">#196B35</color>
+
+    <!-- Quick Add Button -->
+    <color name="widget_add_bg">#141B16</color>
+    <color name="widget_add_fg">#FFFFFF</color>
 </resources>

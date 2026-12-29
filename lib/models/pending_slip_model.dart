@@ -28,6 +28,9 @@ class PendingSlipModel {
   final String? bankName;
   final String? slipRefId;
   final String? merchantOrRecipient;
+  final String? foreignCurrency;
+  final double? foreignAmount;
+  final double? exchangeRate;
   final String rawOcrText;
   final String? rawQrPayload;
   final double confidence; // 0.0 - 1.0
@@ -50,6 +53,9 @@ class PendingSlipModel {
     this.bankName,
     this.slipRefId,
     this.merchantOrRecipient,
+    this.foreignCurrency,
+    this.foreignAmount,
+    this.exchangeRate,
     this.rawOcrText = '',
     this.rawQrPayload,
     this.confidence = 0.0,
@@ -73,6 +79,9 @@ class PendingSlipModel {
     String? bankName,
     String? slipRefId,
     String? merchantOrRecipient,
+    String? foreignCurrency,
+    double? foreignAmount,
+    double? exchangeRate,
     String? rawOcrText,
     String? rawQrPayload,
     double? confidence,
@@ -95,6 +104,9 @@ class PendingSlipModel {
       bankName: bankName ?? this.bankName,
       slipRefId: slipRefId ?? this.slipRefId,
       merchantOrRecipient: merchantOrRecipient ?? this.merchantOrRecipient,
+      foreignCurrency: foreignCurrency ?? this.foreignCurrency,
+      foreignAmount: foreignAmount ?? this.foreignAmount,
+      exchangeRate: exchangeRate ?? this.exchangeRate,
       rawOcrText: rawOcrText ?? this.rawOcrText,
       rawQrPayload: rawQrPayload ?? this.rawQrPayload,
       confidence: confidence ?? this.confidence,
@@ -119,6 +131,9 @@ class PendingSlipModel {
     'bank_name': bankName,
     'slip_ref_id': slipRefId,
     'merchant_or_recipient': merchantOrRecipient,
+    'foreign_currency': foreignCurrency,
+    'foreign_amount': foreignAmount,
+    'exchange_rate': exchangeRate,
     'raw_ocr_text': rawOcrText,
     'raw_qr_payload': rawQrPayload,
     'confidence': confidence,
@@ -147,6 +162,9 @@ class PendingSlipModel {
     bankName: map['bank_name'] as String?,
     slipRefId: map['slip_ref_id'] as String?,
     merchantOrRecipient: map['merchant_or_recipient'] as String?,
+    foreignCurrency: map['foreign_currency'] as String?,
+    foreignAmount: (map['foreign_amount'] as num?)?.toDouble(),
+    exchangeRate: (map['exchange_rate'] as num?)?.toDouble(),
     rawOcrText: map['raw_ocr_text'] as String? ?? '',
     rawQrPayload: map['raw_qr_payload'] as String?,
     confidence: (map['confidence'] as num?)?.toDouble() ?? 0.0,

@@ -43,15 +43,39 @@
         </activity>
 
         <receiver
+            android:name=".MoneyTrackSmallWidgetProvider"
+            android:exported="true"
+            android:label="Money Track (เล็ก 2×2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/money_track_widget_small_info" />
+        </receiver>
+
+        <receiver
             android:name=".MoneyTrackWidgetProvider"
             android:exported="true"
-            android:label="Money Track">
+            android:label="Money Track (กลาง 4×2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/money_track_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MoneyTrackLargeWidgetProvider"
+            android:exported="true"
+            android:label="Money Track (ใหญ่ 4×3)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/money_track_widget_large_info" />
         </receiver>
 
         <meta-data

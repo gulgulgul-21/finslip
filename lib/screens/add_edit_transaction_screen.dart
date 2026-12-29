@@ -258,13 +258,36 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
             _amountCtrl.text = parsed.amount.toStringAsFixed(2);
           }
           _dateTime = parsed.transactionDate;
+          if (parsed.foreignCurrency != null &&
+              parsed.foreignCurrency!.isNotEmpty) {
+            _type = TransactionType.invest;
+            _categoryId = parsed.suggestedCategoryId;
+            _foreignCurrency = parsed.foreignCurrency!.toUpperCase();
+            if (parsed.foreignAmount != null && parsed.foreignAmount! > 0) {
+              _foreignAmountCtrl.text = _formatNumInput(parsed.foreignAmount!);
+            }
+            if (parsed.exchangeRate != null && parsed.exchangeRate! > 0) {
+              _exchangeRateCtrl.text = _formatRateInput(parsed.exchangeRate!);
+            }
+            if (parsed.merchantOrRecipient != null &&
+                parsed.merchantOrRecipient!.isNotEmpty) {
+              _sourceOrMerchantCtrl.text = parsed.merchantOrRecipient!;
+            }
+          }
         });
-        _onThbChanged(_amountCtrl.text);
+        if (parsed.foreignCurrency == null) {
+          _onThbChanged(_amountCtrl.text);
+        }
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              provider.strings.t('อ่านยอดเงินแล้ว', 'Amount detected'),
+              parsed.foreignCurrency != null
+                  ? provider.strings.t(
+                      'อ่านสลิปแลกเงิน ${parsed.foreignCurrency} แล้ว',
+                      '${parsed.foreignCurrency} FX slip detected',
+                    )
+                  : provider.strings.t('อ่านยอดเงินแล้ว', 'Amount detected'),
             ),
           ),
         );

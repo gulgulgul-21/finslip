@@ -17,6 +17,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var methodChannel: MethodChannel? = null
     private var widgetChannel: MethodChannel? = null
     private var pendingSharedImagePath: String? = null
+    private var pendingQuickAction: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +47,11 @@ class MainActivity : FlutterFragmentActivity() {
         widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName)
         widgetChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getInitialQuickAction" -> {
+                    val action = pendingQuickAction
+                    pendingQuickAction = null
+                    result.success(action)
+                }
                 "updateWidget" -> {
                     val prefs = getSharedPreferences(
                         MoneyTrackWidgetProvider.PREFS_NAME,
@@ -67,9 +73,19 @@ class MainActivity : FlutterFragmentActivity() {
                         putString("recent2Amount", call.argument<String>("recent2Amount") ?: "")
                         putString("recent3Title", call.argument<String>("recent3Title") ?: "")
                         putString("recent3Amount", call.argument<String>("recent3Amount") ?: "")
+                        putString("recent4Title", call.argument<String>("recent4Title") ?: "")
+                        putString("recent4Amount", call.argument<String>("recent4Amount") ?: "")
+                        putString("recent5Title", call.argument<String>("recent5Title") ?: "")
+                        putString("recent5Amount", call.argument<String>("recent5Amount") ?: "")
                         putString("budgetLeftLabel", call.argument<String>("budgetLeftLabel") ?: "")
                         putString("budgetRightLabel", call.argument<String>("budgetRightLabel") ?: "")
                         putInt("budgetPercent", call.argument<Int>("budgetPercent") ?: 0)
+                        putString("investLabel", call.argument<String>("investLabel") ?: "พอร์ตลงทุน")
+                        putString("investAmount", call.argument<String>("investAmount") ?: "฿0")
+                        putString("investFxLabel", call.argument<String>("investFxLabel") ?: "")
+                        putString("todoLabel", call.argument<String>("todoLabel") ?: "To-Do")
+                        putString("todoStatus", call.argument<String>("todoStatus") ?: "0/0")
+                        putString("todoRemaining", call.argument<String>("todoRemaining") ?: "คงเหลือ ฿0")
                         apply()
                     }
                     MoneyTrackWidgetProvider.refreshAll(this)
@@ -81,6 +97,16 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val quickAction = intent?.getStringExtra(MoneyTrackWidgetProvider.EXTRA_QUICK_ACTION)
+        if (!quickAction.isNullOrEmpty()) {
+            intent.removeExtra(MoneyTrackWidgetProvider.EXTRA_QUICK_ACTION)
+            if (widgetChannel != null) {
+                widgetChannel?.invokeMethod("onQuickAction", quickAction)
+            } else {
+                pendingQuickAction = quickAction
+            }
+        }
+
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)

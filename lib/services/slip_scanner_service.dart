@@ -318,12 +318,19 @@ class SlipScannerService {
               suggestedCategoryId: parsed.suggestedCategoryId,
               suggestedAccountId: parsed.suggestedAccountId,
               suggestedToAccountId: parsed.suggestedToAccountId,
-              classificationReason: null,
+              classificationReason: parsed.foreignCurrency != null
+                  ? parsed.classificationReason
+                  : null,
               transactionDate: parsed.transactionDate,
               bankCode: parsed.bankCode,
               bankName: parsed.bankName,
               slipRefId: parsed.slipRefId,
-              merchantOrRecipient: null,
+              merchantOrRecipient: parsed.foreignCurrency != null
+                  ? parsed.merchantOrRecipient
+                  : null,
+              foreignCurrency: parsed.foreignCurrency,
+              foreignAmount: parsed.foreignAmount,
+              exchangeRate: parsed.exchangeRate,
               rawOcrText: '',
               rawQrPayload: parsed.rawQrPayload,
               confidence: parsed.confidence,
@@ -415,12 +422,19 @@ class SlipScannerService {
         suggestedCategoryId: parsed.suggestedCategoryId,
         suggestedAccountId: parsed.suggestedAccountId,
         suggestedToAccountId: parsed.suggestedToAccountId,
-        classificationReason: null,
+        classificationReason: parsed.foreignCurrency != null
+            ? parsed.classificationReason
+            : null,
         transactionDate: parsed.transactionDate,
         bankCode: parsed.bankCode,
         bankName: parsed.bankName,
         slipRefId: parsed.slipRefId,
-        merchantOrRecipient: null,
+        merchantOrRecipient: parsed.foreignCurrency != null
+            ? parsed.merchantOrRecipient
+            : null,
+        foreignCurrency: parsed.foreignCurrency,
+        foreignAmount: parsed.foreignAmount,
+        exchangeRate: parsed.exchangeRate,
         rawOcrText: '',
         rawQrPayload: parsed.rawQrPayload,
         confidence: parsed.confidence,

@@ -15,7 +15,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 5;
+  static const _dbVersion = 6;
 
   Database? _db;
   final String? customPath;
@@ -80,6 +80,11 @@ class DatabaseHelper {
         );
       }
       await batch.commit(noResult: true);
+    }
+    if (oldVersion < 6) {
+      await _safeAddColumn(db, 'pending_slips', 'foreign_currency TEXT');
+      await _safeAddColumn(db, 'pending_slips', 'foreign_amount REAL');
+      await _safeAddColumn(db, 'pending_slips', 'exchange_rate REAL');
     }
   }
 
@@ -247,6 +252,9 @@ class DatabaseHelper {
         bank_name TEXT,
         slip_ref_id TEXT,
         merchant_or_recipient TEXT,
+        foreign_currency TEXT,
+        foreign_amount REAL,
+        exchange_rate REAL,
         raw_ocr_text TEXT NOT NULL DEFAULT '',
         raw_qr_payload TEXT,
         confidence REAL NOT NULL DEFAULT 0,
@@ -515,6 +523,11 @@ class DatabaseHelper {
   Future<void> clearScannedAssetsHistory() async {
     final db = await database;
     await db.delete('scanned_assets');
+  }
+
+  Future<void> clearNonSlipScannedAssets() async {
+    final db = await database;
+    await db.delete('scanned_assets', where: 'was_slip = 0');
   }
 
   // --- Merchant Rules ---

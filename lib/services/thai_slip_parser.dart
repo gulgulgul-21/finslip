@@ -33,6 +33,9 @@ class ParsedSlipData {
   final String suggestedCategoryId;
   final String suggestedAccountId;
   final String? suggestedToAccountId;
+  final String? foreignCurrency;
+  final double? foreignAmount;
+  final double? exchangeRate;
   final String classificationReason;
   final String rawOcrText;
   final String? rawQrPayload;
@@ -52,6 +55,9 @@ class ParsedSlipData {
     required this.suggestedCategoryId,
     required this.suggestedAccountId,
     this.suggestedToAccountId,
+    this.foreignCurrency,
+    this.foreignAmount,
+    this.exchangeRate,
     required this.classificationReason,
     required this.rawOcrText,
     this.rawQrPayload,
@@ -59,13 +65,10 @@ class ParsedSlipData {
   });
 }
 
-/// Pure-Dart offline parser for Thai bank slips (v2.0 MeowJot-grade):
+/// Pure-Dart offline parser for Thai bank slips & FX exchange receipts (e.g. Dime! THB->USD):
 /// 1. Bank of Thailand MiniQR EMVCo TLV decoding (100% deterministic bank + Ref ID)
-/// 2. Dual-OCR fusion: ML Kit Latin (crisp numbers/dates/masked accounts) +
-///    Tesseract 5 `tha+eng` (real Thai sender/receiver/merchant names & memos)
-/// 3. Zero-config Automatic Self-Transfer detection (compares Thai/EN sender vs receiver names,
-///    own account last-4 digits, owner aliases, and wallet/savings top-up signals)
-/// 4. Priority-ordered Thai + English auto-categorization across 200+ merchants & slip memos
+/// 2. ML Kit Latin OCR for crisp numbers, FX exchange rates, dates (including AM/PM & BE years), and refs
+/// 3. Automatic FX Exchange & Offshore Investment slip recognition (Dime!, KKP, FCD, InnovestX)
 class ThaiSlipParser {
   /// Parses a Bank of Thailand MiniQR slip verification payload or PromptPay QR.
   static MiniQrResult? parseQrPayload(String? payload) {
@@ -145,7 +148,7 @@ class ThaiSlipParser {
     return result;
   }
 
-  /// Main parsing pipeline combining QR payload, ML Kit OCR, Tesseract Thai OCR,
+  /// Main parsing pipeline combining QR payload, ML Kit OCR, FX exchange receipt parsing,
   /// dimensions, album name, owner keywords, accounts (with last4), and merchant rules.
   static ParsedSlipData parse({
     required String ocrText,
@@ -189,7 +192,7 @@ class ThaiSlipParser {
       }
     }
 
-    // 2. Extract Reference ID (ML Kit Latin is super sharp on alphanumeric refs)
+    // 2. Extract Reference ID (ML Kit Latin is super sharp on alphanumeric refs & Dime! Order IDs)
     final refId = miniQr?.transRef ??
         _extractRefId(normalizedLatin) ??
         _extractRefId(normalizedThai);
@@ -217,19 +220,23 @@ class ThaiSlipParser {
     }
     bankInfo ??= _inferBankFromRefId(refId);
 
-    // 4. Extract Transaction Amount
-    final amount = _extractAmount(normalizedLatin) ??
+    // 3b. Detect FX Currency Exchange / Offshore Investment Slip (e.g. Dime! THB -> USD)
+    final fxSlip = _extractFxExchange(combinedOcr, lowerCombined);
+
+    // 4. Extract Transaction Amount (FX THB amount takes priority on FX slips so rate is never picked)
+    final amount = fxSlip?.thbAmount ??
+        _extractAmount(normalizedLatin) ??
         _extractAmount(normalizedThai) ??
         miniQr?.qrAmount ??
         0.0;
 
-    // 5. Extract Date & Time
+    // 5. Extract Date & Time (handles 12-hour AM/PM and Buddhist Era years)
     final txDate = _extractDateTime(primaryText) ??
         _extractDateTime(normalizedLatin) ??
         fallbackDate ??
         DateTime.now();
 
-    // 6. Structural Thai Bank Slip Fingerprints
+    // 6. Structural Thai Bank Slip & FX Receipt Fingerprints
     final maskedLast4List = _extractMaskedAccountLast4(
       normalizedLatin.isNotEmpty ? normalizedLatin : primaryText,
     );
@@ -244,10 +251,11 @@ class ThaiSlipParser {
         imageWidth > 0 &&
         imageHeight > 0 &&
         (imageHeight / imageWidth) >= 1.1 &&
-        (imageHeight / imageWidth) <= 3.2;
+        (imageHeight / imageWidth) <= 4.5;
 
     double confidence = 0.0;
     if (miniQr != null && miniQr.isThaiBankSlipQr) confidence += 0.60;
+    if (fxSlip != null) confidence += 0.72;
     if (bankInfo != null) confidence += 0.22;
     if (amount > 0) confidence += 0.20;
     if (hasMaskedAccount) confidence += 0.28;
@@ -260,11 +268,13 @@ class ThaiSlipParser {
     confidence = confidence.clamp(0.0, 1.0);
 
     final bool hasThaiSlipStructure = amount > 0 &&
-        (hasMaskedAccount ||
+        (fxSlip != null ||
+            hasMaskedAccount ||
             (hasZeroFee && (hasTime || refId != null)) ||
             (bankInfo != null && (hasTime || refId != null || hasSlipKeywords)));
 
     final isLikelySlip = (miniQr?.isThaiBankSlipQr == true) ||
+        (fxSlip != null && amount > 0) ||
         isKnownBankAlbum && (amount > 0 || refId != null || hasMaskedAccount) ||
         hasThaiSlipStructure ||
         (amount > 0 && confidence >= 0.42);
@@ -274,6 +284,38 @@ class ThaiSlipParser {
       bankCode: bankInfo?.code ?? miniQr?.bankCode,
       accounts: accounts,
     );
+
+    // FX Exchange Slip (e.g. Dime! THB -> USD Offshore Investment):
+    // Auto-log straight into Investment Mode with exact THB, USD, and Exchange Rate!
+    if (fxSlip != null && amount > 0) {
+      return ParsedSlipData(
+        isLikelySlip: isLikelySlip,
+        amount: amount,
+        transactionDate: txDate,
+        bankCode: bankInfo?.code ?? miniQr?.bankCode ?? (fxSlip.platformName == 'Dime!' ? '069' : null),
+        bankName: fxSlip.platformName ??
+            bankInfo?.shortName ??
+            (miniQr?.bankCode != null ? 'Bank ${miniQr!.bankCode}' : null),
+        slipRefId: refId,
+        senderName: null,
+        merchantOrRecipient: fxSlip.platformName,
+        memo: null,
+        suggestedType: TransactionType.invest,
+        suggestedCategoryId:
+            fxSlip.isOffshoreInvestment ? 'cat_inv_us_stock' : 'cat_inv_fx',
+        suggestedAccountId: sourceAccountId,
+        suggestedToAccountId: null,
+        foreignCurrency: fxSlip.foreignCurrency,
+        foreignAmount: fxSlip.foreignAmount,
+        exchangeRate: fxSlip.exchangeRate,
+        classificationReason: fxSlip.isOffshoreInvestment
+            ? 'แลกเงินลงทุนต่างประเทศ (${fxSlip.foreignCurrency})'
+            : 'แลกเปลี่ยนเงินตราต่างประเทศ (${fxSlip.foreignCurrency})',
+        rawOcrText: amountOnly ? '' : combinedOcr,
+        rawQrPayload: miniQr?.rawPayload,
+        confidence: confidence,
+      );
+    }
 
     // Amount-only mode: read only amount + date + bank + ref; let user classify/describe cleanly!
     if (amountOnly) {
@@ -1139,9 +1181,163 @@ class ThaiSlipParser {
         lowerAlbum.contains('receipt');
   }
 
+  /// Detects currency exchange / FX offshore investment receipts such as Dime! (KKP),
+  /// InnovestX, SCB FCD, KBank FCD, or Wise (`12,999.82 THB` -> `381.45 USD`, `1 USD = 34.08 THB`).
+  static ({
+    double thbAmount,
+    String foreignCurrency,
+    double foreignAmount,
+    double exchangeRate,
+    bool isOffshoreInvestment,
+    String? platformName,
+  })? _extractFxExchange(String ocrText, String lowerOcr) {
+    if (ocrText.trim().isEmpty) return null;
+
+    const fxSignals = [
+      'exchange from',
+      'exchange rate',
+      'currency exchange',
+      'offshore investment',
+      'dime! usd',
+      'dime! save',
+      'dime! fast',
+      'อัตราแลกเปลี่ยน',
+      'แลกเปลี่ยนเงินตรา',
+      'แลกเงิน',
+    ];
+
+    final rateRegex = RegExp(
+      r'1\s*(USD|JPY|EUR|GBP|SGD|HKD|CNY|AUD|KRW)\s*=\s*([0-9]{1,4}(?:\.[0-9]{1,6})?)\s*(?:THB|บาท)',
+      caseSensitive: false,
+    );
+    final reverseRateRegex = RegExp(
+      r'1\s*(?:THB|บาท)\s*=\s*([0-9]+(?:\.[0-9]{1,6})?)\s*(USD|JPY|EUR|GBP|SGD|HKD|CNY|AUD|KRW)',
+      caseSensitive: false,
+    );
+
+    final rateMatch = rateRegex.firstMatch(ocrText);
+    final revRateMatch = reverseRateRegex.firstMatch(ocrText);
+    final hasFxSignal =
+        fxSignals.any((s) => lowerOcr.contains(s)) || rateMatch != null;
+    if (!hasFxSignal) return null;
+
+    double? rate;
+    String? rateCurrency;
+    if (rateMatch != null) {
+      rateCurrency = rateMatch.group(1)!.toUpperCase();
+      rate = double.tryParse(rateMatch.group(2)!);
+    } else if (revRateMatch != null) {
+      rateCurrency = revRateMatch.group(2)!.toUpperCase();
+      final revVal = double.tryParse(revRateMatch.group(1)!);
+      if (revVal != null && revVal > 0) rate = 1.0 / revVal;
+    }
+
+    // Scan line-by-line (skipping rate lines like `1 USD = 34.08 THB`)
+    final lines = ocrText
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    final thbRegex = RegExp(
+      r'(?:฿\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)|([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:THB|บาท)\b)',
+      caseSensitive: false,
+    );
+    final fxRegex = RegExp(
+      r'(?:(\$|€|£|¥)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)|([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(USD|JPY|EUR|GBP|SGD|HKD|CNY|AUD|KRW)\b)',
+      caseSensitive: false,
+    );
+
+    double? thbAmount;
+    String? fxCurrency = rateCurrency;
+    double? fxAmount;
+
+    for (final line in lines) {
+      final lower = line.toLowerCase();
+      if (line.contains('=') ||
+          lower.contains('exchange rate') ||
+          lower.contains('fee') ||
+          lower.contains('ค่าธรรมเนียม')) {
+        continue;
+      }
+
+      if (thbAmount == null) {
+        final tm = thbRegex.firstMatch(line);
+        if (tm != null) {
+          final raw = (tm.group(1) ?? tm.group(2) ?? '').replaceAll(',', '');
+          final v = double.tryParse(raw);
+          if (v != null && v > 0 && v < 100000000) {
+            thbAmount = v;
+          }
+        }
+      }
+
+      if (fxAmount == null) {
+        final fm = fxRegex.firstMatch(line);
+        if (fm != null) {
+          final rawAmt = (fm.group(2) ?? fm.group(3) ?? '').replaceAll(',', '');
+          final v = double.tryParse(rawAmt);
+          if (v != null && v > 0 && v < 100000000) {
+            fxAmount = v;
+            final sym = fm.group(1);
+            final code = fm.group(4)?.toUpperCase();
+            if (code != null) {
+              fxCurrency = code;
+            } else if (sym == '\$') {
+              fxCurrency ??= 'USD';
+            } else if (sym == '€') {
+              fxCurrency ??= 'EUR';
+            } else if (sym == '£') {
+              fxCurrency ??= 'GBP';
+            } else if (sym == '¥') {
+              fxCurrency ??= 'JPY';
+            }
+          }
+        }
+      }
+    }
+
+    if (thbAmount == null || fxAmount == null || fxCurrency == null) {
+      return null;
+    }
+
+    final resolvedRate = (rate != null && rate > 0) ? rate : (thbAmount / fxAmount);
+    final isOffshore = lowerOcr.contains('offshore investment') ||
+        lowerOcr.contains('dime! usd') ||
+        lowerOcr.contains('dime!') ||
+        lowerOcr.contains('stock') ||
+        lowerOcr.contains('etf') ||
+        lowerOcr.contains('innovestx') ||
+        lowerOcr.contains('webull') ||
+        lowerOcr.contains('investment');
+
+    String? platform;
+    if (lowerOcr.contains('dime')) {
+      platform = 'Dime!';
+    } else if (lowerOcr.contains('innovestx')) {
+      platform = 'InnovestX';
+    } else if (lowerOcr.contains('webull')) {
+      platform = 'Webull';
+    } else if (lowerOcr.contains('kiatnakin') || lowerOcr.contains('kkp')) {
+      platform = 'KKP';
+    } else if (lowerOcr.contains('wise')) {
+      platform = 'Wise';
+    }
+
+    return (
+      thbAmount: thbAmount,
+      foreignCurrency: fxCurrency,
+      foreignAmount: fxAmount,
+      exchangeRate: resolvedRate,
+      isOffshoreInvestment: isOffshore,
+      platformName: platform,
+    );
+  }
+
   static bool _hasSlipKeywords(String lowerOcr) {
     const keywords = [
       'transfer',
+      'transferring',
       'payment',
       'successful',
       'completed',
@@ -1151,11 +1347,17 @@ class ThaiSlipParser {
       'amount',
       'fee',
       'ref',
+      'order id',
       'transaction',
       'biller',
       'scan to verify',
       'verify slip',
       'e-slip',
+      'exchange from',
+      'exchange rate',
+      'offshore investment',
+      'dime',
+      'kiatnakin',
       'k+',
       'k plus',
       'scb',
@@ -1210,6 +1412,10 @@ class ThaiSlipParser {
           lower.contains('ยอดคงเหลือ') ||
           prevLower.contains('balance');
 
+      final isRateLine = line.contains('=') ||
+          lower.contains('exchange rate') ||
+          lower.contains('อัตราแลกเปลี่ยน');
+
       for (final match in amountRegex.allMatches(line)) {
         final rawNum = match.group(1);
         if (rawNum == null) continue;
@@ -1220,6 +1426,7 @@ class ThaiSlipParser {
         int score = 12;
         if (isFeeLine) score -= 50;
         if (isBalanceLine) score -= 35;
+        if (isRateLine) score -= 65;
 
         if (lower.contains('thb') ||
             lower.contains('baht') ||
@@ -1232,6 +1439,7 @@ class ThaiSlipParser {
             lower.contains('จำนวน') ||
             prevLower.contains('amount') ||
             prevLower.contains('total') ||
+            prevLower.contains('exchange from') ||
             prevLower.contains('จำนวน')) {
           score += 25;
         }
@@ -1254,9 +1462,10 @@ class ThaiSlipParser {
     if (ocrText.trim().isEmpty) return null;
     final patterns = [
       RegExp(
-        r'(?:Ref(?:erence)?\s*(?:ID|No\.?|Code)?|Transaction\s*ID|Trans\.?\s*ID|เลขที่รายการ|รหัสอ้างอิง)\s*[:#\-]?\s*([A-Za-z0-9\-]{8,32})',
+        r'(?:Ref(?:erence)?\s*(?:ID|No\.?|Code)?|Transaction\s*ID|Trans\.?\s*ID|Order\s*ID|เลขที่รายการ|รหัสอ้างอิง)\s*[:#\-]?\s*([A-Za-z0-9\-]{8,32})',
         caseSensitive: false,
       ),
+      RegExp(r'\b(FX[0-9]{12,26})\b', caseSensitive: false),
       RegExp(r'\b([0-9]{14,25})\b'),
       RegExp(r'\b([0-9]{6,14}[A-Z]{2,8}[0-9A-Z]{4,14})\b'),
       RegExp(r'\b([A-Z]{1,4}[0-9]{10,22})\b'),
@@ -1283,11 +1492,19 @@ class ThaiSlipParser {
 
     int hour = DateTime.now().hour;
     int minute = DateTime.now().minute;
-    final timeMatch = RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b')
-        .firstMatch(ocrText);
+    final timeMatch = RegExp(
+      r'\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s*(AM|PM)?\b',
+      caseSensitive: false,
+    ).firstMatch(ocrText);
     if (timeMatch != null) {
       hour = int.parse(timeMatch.group(1)!);
       minute = int.parse(timeMatch.group(2)!);
+      final meridiem = timeMatch.group(3)?.toUpperCase();
+      if (meridiem == 'AM' && hour == 12) {
+        hour = 0;
+      } else if (meridiem == 'PM' && hour < 12) {
+        hour += 12;
+      }
     }
 
     final textDateMatch = RegExp(

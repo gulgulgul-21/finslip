@@ -365,5 +365,54 @@ Ref: 016359193706BOR03725
       expect(parsed.suggestedCategoryId, 'cat_other_exp');
       expect(parsed.rawOcrText, isEmpty);
     });
+
+    test('auto-detects Dime! FX THB->USD Offshore Investment slip even in amountOnly mode', () {
+      const dimeOcr = '''
+Status (As of 30 Dec 2026 - 12:31 AM)
+Transferring
+Your order is being processed.
+Exchange from
+12,999.82 THB
+Payment Account : Dime! Save
+To
+381.45 USD
+Receiving Account : Dime! USD
+Exchange Rate
+1 USD = 34.08 THB
+Current Exchange Rate
+Submission Date
+30 Dec 2026 - 12:31 AM
+Order ID
+FX202612291731417686044
+Purpose : Offshore Investment
+*The exchange rate is powered by Kiatnakin Phatra Bank. KKP Dime
+''';
+      final parsed = ThaiSlipParser.parse(
+        ocrText: dimeOcr,
+        imageWidth: 400,
+        imageHeight: 1320,
+        merchantRules: defaultRules,
+        accounts: accountsWithLast4,
+        amountOnly: true,
+      );
+
+      expect(parsed.isLikelySlip, isTrue);
+      expect(parsed.amount, closeTo(12999.82, 0.001));
+      expect(parsed.foreignCurrency, 'USD');
+      expect(parsed.foreignAmount, closeTo(381.45, 0.001));
+      expect(parsed.exchangeRate, closeTo(34.08, 0.001));
+      expect(parsed.suggestedType, TransactionType.invest);
+      expect(parsed.suggestedCategoryId, 'cat_inv_us_stock');
+      expect(parsed.bankCode, '069');
+      expect(parsed.bankName, 'Dime!');
+      expect(parsed.merchantOrRecipient, 'Dime!');
+      expect(parsed.slipRefId, 'FX202612291731417686044');
+      expect(parsed.transactionDate.year, 2026);
+      expect(parsed.transactionDate.month, 12);
+      expect(parsed.transactionDate.day, 30);
+      expect(parsed.transactionDate.hour, 0);
+      expect(parsed.transactionDate.minute, 31);
+      expect(parsed.confidence, greaterThanOrEqualTo(0.85));
+    });
   });
 }

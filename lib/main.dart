@@ -10,6 +10,7 @@ import 'screens/lock_screen.dart';
 import 'screens/planning_screen.dart';
 import 'screens/slip_inbox_screen.dart';
 import 'screens/transactions_screen.dart';
+import 'services/home_widget_service.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -108,8 +109,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _setupShareIntentListener();
+    _setupWidgetQuickActionListener();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _triggerAutoScanIfEnabled();
+    });
+  }
+
+  void _setupWidgetQuickActionListener() {
+    HomeWidgetService.listenQuickActions((action) {
+      if (!mounted) return;
+      if (action == 'add_transaction') {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const AddEditTransactionScreen(),
+            ),
+          );
+        });
+      }
     });
   }
 

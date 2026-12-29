@@ -20,5 +20,7 @@
 -dontwarn com.google.mlkit.vision.text.japanese.**
 -dontwarn com.google.mlkit.vision.text.korean.**
 
-# Keep Android Home Screen AppWidgetProvider
+# Keep Android Home Screen AppWidgetProviders
 -keep class com.finslip.finslip.MoneyTrackWidgetProvider { *; }
+-keep class com.finslip.finslip.MoneyTrackSmallWidgetProvider { *; }
+-keep class com.finslip.finslip.MoneyTrackLargeWidgetProvider { *; }

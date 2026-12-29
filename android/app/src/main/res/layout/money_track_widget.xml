@@ -22,7 +22,7 @@
             android:maxLines="1"
             android:text="สรุปรายรับ-รายจ่าย"
             android:textColor="@color/widget_text_primary"
-            android:textSize="13.5sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -33,13 +33,13 @@
             android:background="@drawable/widget_bg_pill_mint"
             android:ellipsize="end"
             android:maxLines="1"
-            android:paddingStart="8dp"
+            android:paddingStart="7dp"
             android:paddingTop="2dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="7dp"
             android:paddingBottom="2dp"
             android:text="ธ.ค. 2569"
             android:textColor="@color/widget_mint_ink"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -53,13 +53,25 @@
             android:layout_height="wrap_content"
             android:background="@drawable/widget_bg_white_card"
             android:fontFeatureSettings="tnum"
-            android:paddingStart="8dp"
+            android:paddingStart="7dp"
             android:paddingTop="2dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="7dp"
             android:paddingBottom="2dp"
             android:text="0 รายการ"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="10.5sp"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_add_btn"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_bg_add_btn"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="@color/widget_add_fg"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
 

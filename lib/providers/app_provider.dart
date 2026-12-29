@@ -151,11 +151,14 @@ class AppProvider extends ChangeNotifier {
       selectedMonth = DateTime(now.year, now.month);
     }
 
-    // Clear old scan cache on v5 upgrade (offline Thai OCR Tesseract 5.5 + Auto-Log)
+    // Clear old scan cache on v5 upgrade, or non-slip cache on v6 (Dime! FX slip support)
     final scannerVer = prefs.getInt('scanner_engine_version') ?? 1;
     if (scannerVer < 5) {
       await db.clearScannedAssetsHistory();
-      await prefs.setInt('scanner_engine_version', 5);
+      await prefs.setInt('scanner_engine_version', 6);
+    } else if (scannerVer < 6) {
+      await db.clearNonSlipScannedAssets();
+      await prefs.setInt('scanner_engine_version', 6);
     }
 
     lockEnabled = await securityService.isLockEnabled();
@@ -895,6 +898,9 @@ class AppProvider extends ChangeNotifier {
       bankCode: slip.bankCode,
       bankName: slip.bankName,
       isAutoDetected: true,
+      foreignCurrency: slip.foreignCurrency,
+      foreignAmount: slip.foreignAmount,
+      exchangeRate: slip.exchangeRate,
       createdAt: DateTime.now(),
     );
     await db.upsertTransaction(tx);
@@ -1184,7 +1190,7 @@ class AppProvider extends ChangeNotifier {
         ? ((exp / budgetLimit) * 100).round().clamp(0, 100)
         : (inc > 0 ? ((exp / inc) * 100).round().clamp(0, 100) : 0);
 
-    final recent = monthTxs.take(3).map((tx) {
+    final recent = monthTxs.take(5).map((tx) {
       final cat = categoryMap[tx.categoryId];
       final sym = tx.assetSymbol?.trim() ?? '';
       final title = tx.merchantName?.trim().isNotEmpty == true
@@ -1213,6 +1219,27 @@ class AppProvider extends ChangeNotifier {
         ),
       };
     }).toList();
+
+    // Investment & FX Portfolio summary for Large Widget
+    final invested = totalInvested;
+    final topFx = investFxHoldings.firstOrNull;
+    final fxLabel = topFx != null
+        ? '${AppStrings.formatForeignAmount(topFx.currency, topFx.foreignTotal, hide: hideBalances, compact: true)} ${topFx.currency} · ฿${topFx.avgRate.toStringAsFixed(2)}'
+        : '';
+
+    // Bill To-Do cycle summary for Large Widget
+    final activeTodos = billTodos.where((t) => t.isActive).toList();
+    int paidCount = 0;
+    double totalDue = 0;
+    double totalPaid = 0;
+    for (final todo in activeTodos) {
+      totalDue += todo.amount;
+      if (paymentForTodoInCycle(todo.id, selectedMonth) != null) {
+        paidCount++;
+        totalPaid += todo.amount;
+      }
+    }
+    final todoLeft = (totalDue - totalPaid).clamp(0.0, double.infinity);
 
     final monthShort = cycleStartDay <= 1
         ? '${s.formatShortMonth(selectedMonth)} ${isThai ? selectedMonth.year + 543 : selectedMonth.year}'
@@ -1243,6 +1270,18 @@ class AppProvider extends ChangeNotifier {
           ? '${AppStrings.formatBaht(exp, hide: hideBalances, compact: true)}/${AppStrings.formatBaht(budgetLimit, hide: hideBalances, compact: true).replaceFirst('฿', '')}'
           : AppStrings.formatBaht(exp, hide: hideBalances, compact: true),
       budgetPercent: budgetPct,
+      investLabel: s.t('พอร์ตลงทุน', 'Invested'),
+      investAmount: AppStrings.formatBaht(
+        invested,
+        hide: hideBalances,
+        compact: true,
+      ),
+      investFxLabel: fxLabel,
+      todoLabel: 'To-Do',
+      todoStatus: '$paidCount/${activeTodos.length}',
+      todoRemaining: activeTodos.isEmpty
+          ? s.t('ไม่มีบิลค้าง', 'No bills')
+          : '${s.t('เหลือ', 'Left')} ${AppStrings.formatBaht(todoLeft, hide: hideBalances, compact: true)}',
     );
   }
 
