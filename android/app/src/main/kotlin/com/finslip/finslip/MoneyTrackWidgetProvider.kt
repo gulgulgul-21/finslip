@@ -47,7 +47,8 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
         COMPACT, // 4x1 horizontal strip
         SMALL,   // 2x2 square Hero Mint card
         MEDIUM,  // 4x2 classic 2-column Bento
-        LARGE    // 4x3 / 4x4 full Bento dashboard (Mint + Lavender Invest + Peach To-Do + Recent 5)
+        LARGE,   // 4x3 full Bento dashboard (Mint + Lavender + Peach + Recent 2)
+        XLARGE   // 4x4+ full Bento dashboard (Mint + Lavender + Peach + Recent 5)
     }
 
     companion object {
@@ -83,14 +84,15 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-            // Android 12+ (API 31+): supply all 4 responsive size layouts simultaneously so
-            // launchers animate & snap smoothly across every drag/resize size!
+            // Android 12+ (API 31+): supply all 5 responsive size layouts simultaneously so
+            // launchers snap smoothly across 2x2, 4x1, 4x2, 4x3, and 4x4 without clipping!
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val viewMapping = mapOf(
                     SizeF(110f, 110f) to buildViews(context, prefs, WidgetSizeTier.SMALL),
                     SizeF(220f, 50f) to buildViews(context, prefs, WidgetSizeTier.COMPACT),
                     SizeF(220f, 120f) to buildViews(context, prefs, WidgetSizeTier.MEDIUM),
-                    SizeF(220f, 220f) to buildViews(context, prefs, WidgetSizeTier.LARGE),
+                    SizeF(220f, 210f) to buildViews(context, prefs, WidgetSizeTier.LARGE),
+                    SizeF(220f, 295f) to buildViews(context, prefs, WidgetSizeTier.XLARGE),
                 )
                 appWidgetManager.updateAppWidget(appWidgetId, RemoteViews(viewMapping))
                 return
@@ -113,7 +115,8 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
             if (minWidthDp <= 0 || minHeightDp <= 0) return fallback
             if (minWidthDp < 210) return WidgetSizeTier.SMALL
             if (minHeightDp < 105) return WidgetSizeTier.COMPACT
-            if (minHeightDp >= 215) return WidgetSizeTier.LARGE
+            if (minHeightDp >= 295) return WidgetSizeTier.XLARGE
+            if (minHeightDp >= 210) return WidgetSizeTier.LARGE
             return WidgetSizeTier.MEDIUM
         }
 
@@ -126,13 +129,13 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
                 WidgetSizeTier.COMPACT -> R.layout.money_track_widget_compact
                 WidgetSizeTier.SMALL -> R.layout.money_track_widget_small
                 WidgetSizeTier.MEDIUM -> R.layout.money_track_widget
-                WidgetSizeTier.LARGE -> R.layout.money_track_widget_large
+                WidgetSizeTier.LARGE, WidgetSizeTier.XLARGE -> R.layout.money_track_widget_large
             }
 
             val views = RemoteViews(context.packageName, layoutRes)
 
-            // Common Balance & Income/Expense fields (present in all 4 sizes)
-            views.setTextViewText(R.id.widget_net_label, prefs.getString("netLabel", "คงเหลือสุทธิ"))
+            // Common Balance & Income/Expense fields (present in all sizes)
+            views.setTextViewText(R.id.widget_net_label, prefs.getString("netLabel", "คงเหลือรอบนี้"))
             views.setTextViewText(R.id.widget_net_amount, prefs.getString("netAmount", "฿0"))
             val isPositive = prefs.getBoolean("isNetPositive", true)
             views.setTextColor(
@@ -143,21 +146,38 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(R.id.widget_income_pill, prefs.getString("incomeText", "รับ +฿0"))
             views.setTextViewText(R.id.widget_expense_pill, prefs.getString("expenseText", "จ่าย -฿0"))
-            views.setProgressBar(
+
+            val progressPct = prefs.getInt("budgetPercent", 0).coerceIn(0, 100)
+            val isOverBudget = prefs.getBoolean("isOverBudget", false)
+            views.setProgressBar(R.id.widget_budget_progress, 100, progressPct, false)
+            views.setProgressBar(R.id.widget_budget_progress_over, 100, 100, false)
+            views.setViewVisibility(
                 R.id.widget_budget_progress,
-                100,
-                prefs.getInt("budgetPercent", 0).coerceIn(0, 100),
-                false
+                if (isOverBudget) View.GONE else View.VISIBLE
+            )
+            views.setViewVisibility(
+                R.id.widget_budget_progress_over,
+                if (isOverBudget) View.VISIBLE else View.GONE
             )
 
-            // Month pill (Small, Medium, Large)
+            // Month pill & budget status text (Small, Medium, Large, XLarge)
             if (tier != WidgetSizeTier.COMPACT) {
                 views.setTextViewText(R.id.widget_month_pill, prefs.getString("monthLabel", "Money Track"))
                 views.setTextViewText(R.id.widget_budget_left, prefs.getString("budgetLeftLabel", "งบ 0%"))
+                val normalBudgetColor = if (tier == WidgetSizeTier.SMALL) {
+                    R.color.widget_mint_sub
+                } else {
+                    R.color.widget_text_secondary
+                }
+                views.setTextColor(
+                    R.id.widget_budget_left,
+                    context.getColor(if (isOverBudget) R.color.widget_expense_text else normalBudgetColor)
+                )
             }
 
-            // Header & Recent 3 (Medium & Large)
-            if (tier == WidgetSizeTier.MEDIUM || tier == WidgetSizeTier.LARGE) {
+            // Header & Recent rows (Medium, Large, XLarge)
+            val isLargeFamily = tier == WidgetSizeTier.LARGE || tier == WidgetSizeTier.XLARGE
+            if (tier == WidgetSizeTier.MEDIUM || isLargeFamily) {
                 views.setTextViewText(R.id.widget_title, prefs.getString("title", "สรุปรายรับ-รายจ่าย"))
                 views.setTextViewText(R.id.widget_tx_count, prefs.getString("txCountLabel", "0 รายการ"))
                 views.setTextViewText(R.id.widget_recent_title, prefs.getString("recentTitle", "รายการล่าสุด"))
@@ -175,16 +195,22 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
                     prefs.getString("recent2Amount", "") ?: "",
                     fallbackEmpty = false
                 )
-                bindRecentRow(
-                    views, R.id.widget_row_3, R.id.widget_recent_3_title, R.id.widget_recent_3_amount,
-                    prefs.getString("recent3Title", "") ?: "",
-                    prefs.getString("recent3Amount", "") ?: "",
-                    fallbackEmpty = false
-                )
+
+                // Row 3: shown in Medium (4x2) and XLarge (4x4), hidden in compact 4x3 Large to prevent clipping
+                if (tier == WidgetSizeTier.MEDIUM || tier == WidgetSizeTier.XLARGE) {
+                    bindRecentRow(
+                        views, R.id.widget_row_3, R.id.widget_recent_3_title, R.id.widget_recent_3_amount,
+                        prefs.getString("recent3Title", "") ?: "",
+                        prefs.getString("recent3Amount", "") ?: "",
+                        fallbackEmpty = false
+                    )
+                } else {
+                    views.setViewVisibility(R.id.widget_row_3, View.GONE)
+                }
             }
 
-            // Large Dashboard extras: Lavender Investment/FX, Peach Bill To-Do & Recent rows 4-5
-            if (tier == WidgetSizeTier.LARGE) {
+            // Large & XLarge Dashboard extras: Lavender Investment/FX, Peach Bill To-Do & Rows 4-5
+            if (isLargeFamily) {
                 views.setTextViewText(R.id.widget_invest_label, prefs.getString("investLabel", "พอร์ตลงทุน"))
                 views.setTextViewText(R.id.widget_invest_amount, prefs.getString("investAmount", "฿0"))
                 val fxLabel = prefs.getString("investFxLabel", "") ?: ""
@@ -199,18 +225,23 @@ open class MoneyTrackWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_todo_status, prefs.getString("todoStatus", "0/0"))
                 views.setTextViewText(R.id.widget_todo_remaining, prefs.getString("todoRemaining", "คงเหลือ ฿0"))
 
-                bindRecentRow(
-                    views, R.id.widget_row_4, R.id.widget_recent_4_title, R.id.widget_recent_4_amount,
-                    prefs.getString("recent4Title", "") ?: "",
-                    prefs.getString("recent4Amount", "") ?: "",
-                    fallbackEmpty = false
-                )
-                bindRecentRow(
-                    views, R.id.widget_row_5, R.id.widget_recent_5_title, R.id.widget_recent_5_amount,
-                    prefs.getString("recent5Title", "") ?: "",
-                    prefs.getString("recent5Amount", "") ?: "",
-                    fallbackEmpty = false
-                )
+                if (tier == WidgetSizeTier.XLARGE) {
+                    bindRecentRow(
+                        views, R.id.widget_row_4, R.id.widget_recent_4_title, R.id.widget_recent_4_amount,
+                        prefs.getString("recent4Title", "") ?: "",
+                        prefs.getString("recent4Amount", "") ?: "",
+                        fallbackEmpty = false
+                    )
+                    bindRecentRow(
+                        views, R.id.widget_row_5, R.id.widget_recent_5_title, R.id.widget_recent_5_amount,
+                        prefs.getString("recent5Title", "") ?: "",
+                        prefs.getString("recent5Amount", "") ?: "",
+                        fallbackEmpty = false
+                    )
+                } else {
+                    views.setViewVisibility(R.id.widget_row_4, View.GONE)
+                    views.setViewVisibility(R.id.widget_row_5, View.GONE)
+                }
             }
 
             // Root tap -> Open Money Track

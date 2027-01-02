@@ -6,6 +6,7 @@ import '../l10n/app_strings.dart';
 import '../models/budget_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/balance_mode_sheet.dart';
 import '../widgets/slip_image_viewer.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_edit_transaction_screen.dart';
@@ -112,7 +113,8 @@ class HomeScreen extends StatelessWidget {
     final monthInvest = provider.investForMonth(provider.selectedMonth);
     final totalInvested = provider.totalInvested;
     final topFx = provider.investFxHoldings.firstOrNull;
-    final netCashflow = monthIncome - monthExpense;
+    final displayedBalance =
+        provider.displayedBalanceForMonth(provider.selectedMonth);
     final monthTx = provider.transactionsForMonth(provider.selectedMonth);
     final recentTx = monthTx.take(7).toList();
 
@@ -201,7 +203,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 1) HERO MINT CARD (#c6ea9f / text #1b3b24, border-radius 24px)
-          // Shows Available Balance, Income, Expense, Invested Portfolio & Budget Remaining
+          // Shows customizable Balance (synced with Widget), Income, Expense, Invested & Budget
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -212,32 +214,48 @@ class HomeScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Row: Net Balance Label + Cycle Net Pill
+                // Top Row: Active Balance Label + Tappable Formula Selector Pill
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      s.t('ยอดคงเหลือสุทธิ', 'Net Balance'),
+                      provider.displayedBalanceLabel,
                       style: TextStyle(
                         color: mint.subInk,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: mint.pillBg,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${s.t('รอบนี้', 'Cycle')} ${AppStrings.formatBaht(netCashflow, hide: provider.hideBalances, showSign: true, compact: true)}',
-                        style: AppTheme.numericStyle.copyWith(
-                          fontSize: 11.5,
-                          color: netCashflow >= 0 ? incomeColor : expenseColor,
+                    InkWell(
+                      onTap: () => showBalanceModeSheet(context),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: mint.pillBg,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              provider.balanceModeChipLabel,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: mint.ink,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 15,
+                              color: mint.subInk,
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -245,15 +263,15 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
 
-                // Hero Balance Amount (Available Cash = Income - Expense - Invest)
+                // Hero Balance Amount (100% synced with Android Home Widgets)
                 Text(
                   AppStrings.formatBaht(
-                    provider.availableCashBalance,
+                    displayedBalance,
                     hide: provider.hideBalances,
                   ),
                   style: AppTheme.heroNumericStyle(
                     fontSize: 36,
-                    color: mint.ink,
+                    color: displayedBalance >= 0 ? mint.ink : expenseColor,
                     letterSpacing: -1.1,
                   ),
                 ),

@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/category_model.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/balance_mode_sheet.dart';
 import '../widgets/category_editor_sheet.dart';
 import '../widgets/icon_picker_helper.dart';
 import 'slip_inbox_screen.dart';
@@ -144,6 +146,112 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  void _showWidgetBudgetPicker(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => Consumer<AppProvider>(
+        builder: (ctx, p, _) {
+          final s = p.strings;
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final secondaryText = isDark
+              ? AppColors.darkTextSecondary
+              : AppColors.lightTextSecondary;
+          final activeBudgets = p.budgets.where((b) => b.isActive).toList();
+          final selectedId = p.selectedWidgetBudget?.id;
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.t('เลือกงบประมาณบน Widget', 'Widget Budget'),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    s.t(
+                      'เลือกหมวดงบประมาณที่ต้องการให้แถบงบใน Widget แสดงผล',
+                      'Choose which budget bar appears on your Home Widgets',
+                    ),
+                    style: TextStyle(fontSize: 12.5, color: secondaryText),
+                  ),
+                  const SizedBox(height: 14),
+                  if (activeBudgets.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Center(
+                        child: Text(
+                          s.t(
+                            'ยังไม่มีงบประมาณ — ไปที่แท็บ To-Do → งบประมาณ เพื่อสร้างก่อน',
+                            'No budgets yet — create one in To-Do → Budgets',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: secondaryText),
+                        ),
+                      ),
+                    )
+                  else
+                    ...activeBudgets.map((b) {
+                      final isSelected = b.id == selectedId;
+                      final cat = b.categoryId != null
+                          ? p.categoryMap[b.categoryId!]
+                          : null;
+                      final spent = p.spentForBudget(b, p.selectedMonth);
+                      final pct = b.monthlyLimit > 0
+                          ? ((spent / b.monthlyLimit) * 100).round()
+                          : 0;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: Icon(
+                            cat != null
+                                ? AppIcons.fromKey(cat.iconKey)
+                                : Icons.pie_chart_rounded,
+                            color: isSelected
+                                ? AppColors.incomeColor(isDark)
+                                : secondaryText,
+                          ),
+                          title: Text(
+                            p.budgetDisplayName(b),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${AppStrings.formatBaht(spent, hide: p.hideBalances, compact: true)} / ${AppStrings.formatBaht(b.monthlyLimit, hide: p.hideBalances, compact: true)} ($pct%)',
+                            style: AppTheme.numericStyle.copyWith(
+                              fontSize: 12,
+                              color: secondaryText,
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AppColors.incomeColor(isDark),
+                                )
+                              : const Icon(Icons.radio_button_unchecked_rounded),
+                          onTap: () async {
+                            await p.setWidgetBudgetId(b.id);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -254,6 +362,45 @@ class SettingsScreen extends StatelessWidget {
                       if (v != null) provider.setCycleStartDay(v);
                     },
                   ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 21,
+                  ),
+                  title: Text(s.t('สูตรยอดคงเหลือ', 'Balance Formula')),
+                  subtitle: Text(
+                    provider.balanceModeChipLabel,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.lightTextSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showBalanceModeSheet(context),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.widgets_outlined, size: 21),
+                  title: Text(s.t('งบประมาณบน Widget', 'Widget Budget')),
+                  subtitle: Text(
+                    provider.selectedWidgetBudget != null
+                        ? provider.budgetDisplayName(
+                            provider.selectedWidgetBudget!,
+                          )
+                        : s.t('ยังไม่ได้ตั้งงบประมาณ', 'No budget set'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.lightTextSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _showWidgetBudgetPicker(context),
                 ),
                 const Divider(height: 1),
                 ListTile(

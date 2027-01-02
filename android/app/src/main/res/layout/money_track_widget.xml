@@ -290,8 +290,11 @@
                 android:id="@+id/widget_budget_left"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
+                android:ellipsize="end"
                 android:fontFeatureSettings="tnum"
+                android:maxLines="1"
                 android:text="งบ 0%"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
@@ -317,5 +320,16 @@
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_bar" />
+
+        <ProgressBar
+            android:id="@+id/widget_budget_progress_over"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:progress="100"
+            android:progressDrawable="@drawable/widget_progress_bar_over"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

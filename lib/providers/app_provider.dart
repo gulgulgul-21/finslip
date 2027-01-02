@@ -19,6 +19,11 @@ import '../services/home_widget_service.dart';
 import '../services/security_service.dart';
 import '../services/slip_scanner_service.dart';
 
+enum BalanceScope {
+  cycle,
+  allTime,
+}
+
 class AppProvider extends ChangeNotifier {
   final DatabaseHelper db;
   late final SlipScannerService slipScanner;
@@ -64,6 +69,15 @@ class AppProvider extends ChangeNotifier {
   bool autoApproveHighConfidence = true;
   int scanLookbackDays = 90; // 0 = All Time
   int cycleStartDay = 1; // 1..28 (Custom Payday Month Start Date)
+
+  /// Customizable Net Balance formula (synced 100% between HomeScreen & all Android Widgets).
+  /// Defaults to Payday Cycle cash remaining (`Income - Expense - Invest` for selected cycle).
+  BalanceScope balanceScope = BalanceScope.cycle;
+  bool deductInvestFromBalance = true;
+
+  /// Optional pinned BudgetModel.id to display on Android Home Widgets (null = Overall Budget).
+  String? widgetBudgetId;
+
   List<String> ownerNameKeywords = [];
   List<String> ownAccountLast4List = [];
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
@@ -140,6 +154,13 @@ class AppProvider extends ChangeNotifier {
         prefs.getBool('auto_log_slips_directly_v2') ?? true;
     scanLookbackDays = prefs.getInt('scan_lookback_days') ?? 90;
     cycleStartDay = (prefs.getInt('cycle_start_day') ?? 1).clamp(1, 28);
+    final scopeIdx =
+        prefs.getInt('balance_scope_v1') ?? BalanceScope.cycle.index;
+    balanceScope = BalanceScope
+        .values[scopeIdx.clamp(0, BalanceScope.values.length - 1)];
+    deductInvestFromBalance =
+        prefs.getBool('deduct_invest_from_balance_v1') ?? true;
+    widgetBudgetId = prefs.getString('widget_budget_id_v1');
     ownerNameKeywords = prefs.getStringList('owner_name_keywords') ?? [];
     ownAccountLast4List = prefs.getStringList('own_account_last4_list') ?? [];
 
@@ -220,6 +241,55 @@ class AppProvider extends ChangeNotifier {
     selectedMonth = (cycleStartDay > 1 && now.day < cycleStartDay)
         ? DateTime(now.year, now.month - 1)
         : DateTime(now.year, now.month);
+    notifyListeners();
+    syncHomeWidget();
+  }
+
+  Future<void> setBalanceDisplaySettings({
+    BalanceScope? scope,
+    bool? deductInvest,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (scope != null) {
+      balanceScope = scope;
+      await prefs.setInt('balance_scope_v1', scope.index);
+    }
+    if (deductInvest != null) {
+      deductInvestFromBalance = deductInvest;
+      await prefs.setBool('deduct_invest_from_balance_v1', deductInvest);
+    }
+    notifyListeners();
+    syncHomeWidget();
+  }
+
+  /// Active Budget displayed on all Android Home Screen Widgets.
+  /// Returns the user-pinned budget if still active, else falls back to Overall Budget.
+  BudgetModel? get selectedWidgetBudget {
+    final active = budgets.where((b) => b.isActive).toList();
+    if (active.isEmpty) return null;
+    if (widgetBudgetId != null && widgetBudgetId!.isNotEmpty) {
+      final pinned = active.where((b) => b.id == widgetBudgetId).firstOrNull;
+      if (pinned != null) return pinned;
+    }
+    return active.where((b) => b.categoryId == null).firstOrNull ?? active.first;
+  }
+
+  String budgetDisplayName(BudgetModel budget) {
+    if (budget.categoryId == null) {
+      return strings.t('งบประมาณรวมทั้งเดือน', 'Overall Monthly Budget');
+    }
+    return categoryMap[budget.categoryId!]?.displayName(isThai) ??
+        strings.t('งบหมวดหมู่', 'Category Budget');
+  }
+
+  Future<void> setWidgetBudgetId(String? budgetId) async {
+    widgetBudgetId = (budgetId == null || budgetId.isEmpty) ? null : budgetId;
+    final prefs = await SharedPreferences.getInstance();
+    if (widgetBudgetId == null) {
+      await prefs.remove('widget_budget_id_v1');
+    } else {
+      await prefs.setString('widget_budget_id_v1', widgetBudgetId!);
+    }
     notifyListeners();
     syncHomeWidget();
   }
@@ -388,6 +458,55 @@ class AppProvider extends ChangeNotifier {
       }
     }
     return total;
+  }
+
+  double get totalIncomeAll {
+    return transactions
+        .where((t) => t.type == TransactionType.income)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  double get totalExpenseAll {
+    return transactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  /// Single source of truth for the hero Net Balance shown in BOTH HomeScreen and all Android Widgets.
+  /// Respects `balanceScope` (Payday Cycle vs All-Time) and `deductInvestFromBalance`.
+  double displayedBalanceForMonth(DateTime month) {
+    if (balanceScope == BalanceScope.cycle) {
+      final inc = incomeForMonth(month);
+      final exp = expenseForMonth(month);
+      final inv = deductInvestFromBalance ? investForMonth(month) : 0.0;
+      return inc - exp - inv;
+    }
+    return deductInvestFromBalance ? availableCashBalance : totalNetWorth;
+  }
+
+  /// Primary label for the Net Balance card (identical in App & Widget).
+  String get displayedBalanceLabel {
+    final s = strings;
+    if (balanceScope == BalanceScope.cycle) {
+      return deductInvestFromBalance
+          ? s.t('คงเหลือรอบนี้', 'Cycle Balance')
+          : s.t('สุทธิรอบนี้', 'Cycle Net');
+    }
+    return deductInvestFromBalance
+        ? s.t('เงินสดสะสม', 'Cash Balance')
+        : s.t('สินทรัพย์สุทธิ', 'Net Worth');
+  }
+
+  /// Compact summary chip showing the active customizable balance mode.
+  String get balanceModeChipLabel {
+    final s = strings;
+    final scopeText = balanceScope == BalanceScope.cycle
+        ? s.t('รอบนี้', 'Cycle')
+        : s.t('สะสม', 'All-Time');
+    final invText = deductInvestFromBalance
+        ? s.t('หักลงทุน', 'Excl. Invest')
+        : s.t('รวมลงทุน', 'Incl. Invest');
+    return '$scopeText · $invText';
   }
 
   List<TransactionModel> transactionsInRange(
@@ -670,6 +789,11 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> deleteBudget(String id) async {
+    if (widgetBudgetId == id) {
+      widgetBudgetId = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('widget_budget_id_v1');
+    }
     await db.deleteBudget(id);
     await reloadAll();
   }
@@ -1001,12 +1125,28 @@ class AppProvider extends ChangeNotifier {
     await reloadAll();
   }
 
-  // --- Monthly Bill To-Do & Anti-Double-Deduction Slip Sync ---
+  // --- Monthly & Annual Bill To-Do + Anti-Double-Deduction Slip Sync ---
   String cycleKeyForMonth(DateTime month) =>
       '${month.year}-${month.month.toString().padLeft(2, '0')}';
 
+  /// Cycle payment key for a given BillTodoModel:
+  /// - Monthly / Installment -> `YYYY-MM` (per payday cycle)
+  /// - Annual -> `annual-YYYY` (tracks yearly payment cleanly even if paid early)
+  String cycleKeyForTodo(BillTodoModel todo, DateTime month) {
+    if (!todo.isAnnual) return cycleKeyForMonth(month);
+    final range = cycleRangeForMonth(month);
+    final dueInCycle = todo.annualDueDateInCycle(range.start, range.endExclusive);
+    if (dueInCycle != null) {
+      return 'annual-${dueInCycle.year}';
+    }
+    final nextDue = todo.nextAnnualDueDate(range.start);
+    return 'annual-${nextDue.year}';
+  }
+
   BillTodoPaymentModel? paymentForTodoInCycle(String todoId, DateTime month) {
-    final key = cycleKeyForMonth(month);
+    final todo = billTodos.where((t) => t.id == todoId).firstOrNull;
+    final key =
+        todo != null ? cycleKeyForTodo(todo, month) : cycleKeyForMonth(month);
     for (final p in billTodoPayments) {
       if (p.todoId == todoId && p.cycleKey == key) return p;
     }
@@ -1019,16 +1159,49 @@ class AppProvider extends ChangeNotifier {
     return todo.initialPaidInstallments + loggedPayments;
   }
 
-  /// Active monthly bills & ongoing installments for the given cycle.
+  /// Active bills due in the given payday cycle:
+  /// - All active monthly bills
+  /// - Ongoing installments (or already paid in this cycle)
+  /// - Annual bills whose due date falls inside this payday cycle!
   List<BillTodoModel> activeBillTodosForMonth(DateTime month) {
+    final range = cycleRangeForMonth(month);
     return billTodos.where((todo) {
       if (!todo.isActive) return false;
-      if (!todo.isInstallment || todo.totalInstallments <= 0) return true;
+      if (todo.isAnnual) {
+        return todo.annualDueDateInCycle(range.start, range.endExclusive) != null;
+      }
+      if (!todo.isInstallmentPlan || todo.totalInstallments <= 0) return true;
       final alreadyPaidThisCycle = paymentForTodoInCycle(todo.id, month) != null;
       if (alreadyPaidThisCycle) return true;
       return paidInstallmentsCount(todo) < todo.totalInstallments;
     }).toList();
   }
+
+  /// All active annual bills sorted by nearest upcoming due date.
+  List<BillTodoModel> annualBillTodosForMonth(DateTime month) {
+    final range = cycleRangeForMonth(month);
+    final list = billTodos.where((t) => t.isActive && t.isAnnual).toList();
+    list.sort((a, b) {
+      final aDueNow = a.annualDueDateInCycle(range.start, range.endExclusive);
+      final bDueNow = b.annualDueDateInCycle(range.start, range.endExclusive);
+      if (aDueNow != null && bDueNow == null) return -1;
+      if (aDueNow == null && bDueNow != null) return 1;
+      final nextA = aDueNow ?? a.nextAnnualDueDate(range.start);
+      final nextB = bDueNow ?? b.nextAnnualDueDate(range.start);
+      return nextA.compareTo(nextB);
+    });
+    return list;
+  }
+
+  /// Sum of all active annual bills per year (e.g. life insurance, car insurance).
+  double get totalAnnualBillsPerYear {
+    return billTodos
+        .where((t) => t.isActive && t.isAnnual)
+        .fold(0.0, (sum, t) => sum + t.amount);
+  }
+
+  /// Monthly Sinking Fund set-aside (`totalAnnualBillsPerYear / 12`).
+  double get totalAnnualMonthlyReserve => totalAnnualBillsPerYear / 12.0;
 
   Future<void> saveBillTodo(BillTodoModel todo) async {
     await db.upsertBillTodo(todo);
@@ -1040,8 +1213,8 @@ class AppProvider extends ChangeNotifier {
     await reloadAll();
   }
 
-  /// Finds unlinked expense transactions/slips in the given cycle that match
-  /// a Bill To-Do amount (within ±฿1) so linking NEVER deducts the expense twice!
+  /// Finds unlinked expense (or invest, for saving-insurance annual bills) slips
+  /// in the given cycle matching a Bill To-Do amount (±฿1) to prevent double-counting.
   List<TransactionModel> findMatchingSlipsForTodo(
     BillTodoModel todo,
     DateTime month, {
@@ -1053,7 +1226,9 @@ class AppProvider extends ChangeNotifier {
         .toSet();
 
     final matches = transactionsForMonth(month).where((tx) {
-      if (tx.type != TransactionType.expense) return false;
+      final typeOk = tx.type == TransactionType.expense ||
+          (todo.logAsInvest && tx.type == TransactionType.invest);
+      if (!typeOk) return false;
       if (linkedTxIds.contains(tx.id)) return false;
       return (tx.amount - todo.amount).abs() <= tolerance;
     }).toList();
@@ -1067,10 +1242,10 @@ class AppProvider extends ChangeNotifier {
     return matches;
   }
 
-  /// Marks a monthly Bill To-Do as paid:
+  /// Marks a monthly/annual Bill To-Do as paid:
   /// - If `linkedTransaction` is provided -> links to that existing slip/tx (ZERO double deduction!).
   /// - If `createTransaction == false` -> marks paid without creating a duplicate tx.
-  /// - If `createTransaction == true` -> creates 1 expense tx and links it.
+  /// - If `createTransaction == true` -> creates 1 expense (or invest) tx and links it.
   Future<void> markBillTodoPaid({
     required BillTodoModel todo,
     required DateTime month,
@@ -1089,7 +1264,7 @@ class AppProvider extends ChangeNotifier {
           accounts.isNotEmpty ? accounts.first.id : 'acc_default';
       final newTx = TransactionModel(
         id: _uuid.v4(),
-        type: TransactionType.expense,
+        type: todo.logAsInvest ? TransactionType.invest : TransactionType.expense,
         amount: todo.amount,
         categoryId: todo.categoryId,
         accountId: defaultAccId,
@@ -1106,7 +1281,7 @@ class AppProvider extends ChangeNotifier {
     final payment = BillTodoPaymentModel(
       id: _uuid.v4(),
       todoId: todo.id,
-      cycleKey: cycleKeyForMonth(month),
+      cycleKey: cycleKeyForTodo(todo, month),
       linkedTransactionId: txId,
       createdTransaction: createdTx,
       paidAmount: paidAmount,
@@ -1128,9 +1303,8 @@ class AppProvider extends ChangeNotifier {
     await reloadAll();
   }
 
-  /// Automatically matches unpaid Bill To-Do items against unlinked slips/expenses
-  /// with exact amount match (±฿0.01) so scanned bank slips automatically tick off
-  /// monthly bills WITHOUT double-deducting!
+  /// Automatically matches unpaid Bill To-Do items (monthly, installments, and due annual bills)
+  /// against unlinked slips/expenses/investments with exact amount match (±฿0.01).
   Future<int> autoSyncBillTodosWithSlips(DateTime month) async {
     final active = activeBillTodosForMonth(month);
     int matchedCount = 0;
@@ -1140,14 +1314,21 @@ class AppProvider extends ChangeNotifier {
         .whereType<String>()
         .toSet();
 
-    final cycleExpenses = transactionsForMonth(month)
-        .where((t) => t.type == TransactionType.expense)
+    final cycleTxs = transactionsForMonth(month)
+        .where(
+          (t) =>
+              t.type == TransactionType.expense ||
+              t.type == TransactionType.invest,
+        )
         .toList();
 
     for (final todo in active) {
       if (paymentForTodoInCycle(todo.id, month) != null) continue;
-      final exactHit = cycleExpenses.where((tx) {
+      final exactHit = cycleTxs.where((tx) {
         if (usedTxIds.contains(tx.id)) return false;
+        final typeOk = tx.type == TransactionType.expense ||
+            (todo.logAsInvest && tx.type == TransactionType.invest);
+        if (!typeOk) return false;
         return (tx.amount - todo.amount).abs() < 0.01;
       }).firstOrNull;
 
@@ -1157,7 +1338,7 @@ class AppProvider extends ChangeNotifier {
           BillTodoPaymentModel(
             id: _uuid.v4(),
             todoId: todo.id,
-            cycleKey: cycleKeyForMonth(month),
+            cycleKey: cycleKeyForTodo(todo, month),
             linkedTransactionId: exactHit.id,
             createdTransaction: false,
             paidAmount: exactHit.amount,
@@ -1174,21 +1355,63 @@ class AppProvider extends ChangeNotifier {
     return matchedCount;
   }
 
+  /// Computes the budget summary shown on all Android Home Screen Widgets
+  /// (honoring the user-selected `widgetBudgetId` — overall or any category budget).
+  ({
+    String leftLabel,
+    String rightLabel,
+    int progressPercent,
+    int rawPercent,
+    bool isOverBudget,
+  }) widgetBudgetSummaryForMonth(DateTime month) {
+    final s = strings;
+    final inc = incomeForMonth(month);
+    final exp = expenseForMonth(month);
+    final widgetBudget = selectedWidgetBudget;
+    final double budgetLimit = widgetBudget?.monthlyLimit ?? 0;
+    final double budgetSpent =
+        widgetBudget != null ? spentForBudget(widgetBudget, month) : exp;
+
+    final int rawPct = budgetLimit > 0
+        ? ((budgetSpent / budgetLimit) * 100).round()
+        : (inc > 0 ? ((exp / inc) * 100).round() : 0);
+    final int progressPct = rawPct.clamp(0, 100);
+    final bool isOverBudget = budgetLimit > 0 && budgetSpent > budgetLimit;
+
+    final String leftLabel;
+    if (widgetBudget != null && widgetBudget.categoryId != null) {
+      final catName = categoryMap[widgetBudget.categoryId!]?.displayName(isThai) ??
+          s.t('งบหมวด', 'Budget');
+      leftLabel = '$catName $rawPct%';
+    } else if (isOverBudget) {
+      leftLabel = s.t('เกินงบ $rawPct%', 'Over $rawPct%');
+    } else if (budgetLimit > 0) {
+      leftLabel = s.t('งบ $rawPct%', 'Budget $rawPct%');
+    } else {
+      leftLabel = s.t('ใช้ไป $rawPct%', 'Spent $rawPct%');
+    }
+
+    final String rightLabel = budgetLimit > 0
+        ? '${AppStrings.formatBaht(budgetSpent, hide: hideBalances, compact: true)}/${AppStrings.formatBaht(budgetLimit, hide: hideBalances, compact: true).replaceFirst('฿', '')}'
+        : AppStrings.formatBaht(exp, hide: hideBalances, compact: true);
+
+    return (
+      leftLabel: leftLabel,
+      rightLabel: rightLabel,
+      progressPercent: progressPct,
+      rawPercent: rawPct,
+      isOverBudget: isOverBudget,
+    );
+  }
+
   // --- Android Home Screen App Widget Sync ---
   Future<void> syncHomeWidget() async {
     final s = strings;
     final monthTxs = transactionsForMonth(selectedMonth);
     final inc = incomeForMonth(selectedMonth);
     final exp = expenseForMonth(selectedMonth);
-    final net = inc - exp;
-
-    final overallBudget = budgets
-        .where((b) => b.categoryId == null && b.isActive)
-        .firstOrNull;
-    final double budgetLimit = overallBudget?.monthlyLimit ?? 0;
-    final int budgetPct = budgetLimit > 0
-        ? ((exp / budgetLimit) * 100).round().clamp(0, 100)
-        : (inc > 0 ? ((exp / inc) * 100).round().clamp(0, 100) : 0);
+    final net = displayedBalanceForMonth(selectedMonth);
+    final budgetSummary = widgetBudgetSummaryForMonth(selectedMonth);
 
     final recent = monthTxs.take(5).map((tx) {
       final cat = categoryMap[tx.categoryId];
@@ -1227,8 +1450,8 @@ class AppProvider extends ChangeNotifier {
         ? '${AppStrings.formatForeignAmount(topFx.currency, topFx.foreignTotal, hide: hideBalances, compact: true)} ${topFx.currency} · ฿${topFx.avgRate.toStringAsFixed(2)}'
         : '';
 
-    // Bill To-Do cycle summary for Large Widget
-    final activeTodos = billTodos.where((t) => t.isActive).toList();
+    // Bill To-Do cycle summary for Large Widget (includes due annual bills only in their due cycle)
+    final activeTodos = activeBillTodosForMonth(selectedMonth);
     int paidCount = 0;
     double totalDue = 0;
     double totalPaid = 0;
@@ -1249,11 +1472,11 @@ class AppProvider extends ChangeNotifier {
       title: s.t('สรุปรายรับ-รายจ่าย', 'Money Track'),
       monthLabel: monthShort,
       txCountLabel: s.t('${monthTxs.length} รายการ', '${monthTxs.length} items'),
-      netLabel: s.t('คงเหลือสุทธิ', 'Net Balance'),
+      netLabel: displayedBalanceLabel,
       netAmount: AppStrings.formatBaht(
         net,
         hide: hideBalances,
-        showSign: true,
+        showSign: false,
         compact: true,
       ),
       isNetPositive: net >= 0,
@@ -1263,13 +1486,10 @@ class AppProvider extends ChangeNotifier {
           '${s.t('จ่าย', 'Out')} ${AppStrings.formatBaht(-exp, hide: hideBalances, showSign: true, compact: true)}',
       recentTitle: s.recentTransactions,
       recentItems: recent,
-      budgetLeftLabel: budgetLimit > 0
-          ? s.t('งบ $budgetPct%', 'Budget $budgetPct%')
-          : s.t('ใช้ไป $budgetPct%', 'Spent $budgetPct%'),
-      budgetRightLabel: budgetLimit > 0
-          ? '${AppStrings.formatBaht(exp, hide: hideBalances, compact: true)}/${AppStrings.formatBaht(budgetLimit, hide: hideBalances, compact: true).replaceFirst('฿', '')}'
-          : AppStrings.formatBaht(exp, hide: hideBalances, compact: true),
-      budgetPercent: budgetPct,
+      budgetLeftLabel: budgetSummary.leftLabel,
+      budgetRightLabel: budgetSummary.rightLabel,
+      budgetPercent: budgetSummary.progressPercent,
+      isOverBudget: budgetSummary.isOverBudget,
       investLabel: s.t('พอร์ตลงทุน', 'Invested'),
       investAmount: AppStrings.formatBaht(
         invested,

@@ -15,7 +15,7 @@ import 'seed_data.dart';
 
 class DatabaseHelper {
   static const _dbName = 'finslip_v1.db';
-  static const _dbVersion = 6;
+  static const _dbVersion = 7;
 
   Database? _db;
   final String? customPath;
@@ -86,6 +86,26 @@ class DatabaseHelper {
       await _safeAddColumn(db, 'pending_slips', 'foreign_amount REAL');
       await _safeAddColumn(db, 'pending_slips', 'exchange_rate REAL');
     }
+    if (oldVersion < 7) {
+      await _safeAddColumn(
+        db,
+        'bill_todos',
+        "frequency TEXT NOT NULL DEFAULT 'monthly'",
+      );
+      await _safeAddColumn(
+        db,
+        'bill_todos',
+        'due_month INTEGER NOT NULL DEFAULT 1',
+      );
+      await _safeAddColumn(
+        db,
+        'bill_todos',
+        'log_as_invest INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        "UPDATE bill_todos SET frequency = 'installment' WHERE is_installment = 1 AND frequency = 'monthly'",
+      );
+    }
   }
 
   Future<void> _createV4Tables(Database db) async {
@@ -105,10 +125,13 @@ class DatabaseHelper {
         title TEXT NOT NULL,
         amount REAL NOT NULL,
         category_id TEXT NOT NULL DEFAULT 'cat_bills',
+        frequency TEXT NOT NULL DEFAULT 'monthly',
         is_installment INTEGER NOT NULL DEFAULT 0,
         total_installments INTEGER NOT NULL DEFAULT 0,
         initial_paid_installments INTEGER NOT NULL DEFAULT 0,
+        due_month INTEGER NOT NULL DEFAULT 1,
         due_day INTEGER NOT NULL DEFAULT 1,
+        log_as_invest INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL
       )

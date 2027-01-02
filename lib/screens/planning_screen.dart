@@ -217,6 +217,12 @@ class _BudgetsTab extends StatelessWidget {
             final barColor = ratio >= 1.0
                 ? AppColors.expense
                 : (ratio >= 0.8 ? AppColors.warning : AppColors.primary);
+            final isPinnedOnWidget =
+                provider.selectedWidgetBudget?.id == budget.id;
+            final mint = BentoCardColors.mint(isDark);
+            final borderColor =
+                isDark ? AppColors.darkBorder : AppColors.lightBorder;
+            final budgetTitle = provider.budgetDisplayName(budget);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -249,10 +255,7 @@ class _BudgetsTab extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  cat != null
-                                      ? cat.displayName(provider.isThai)
-                                      : s.t('งบประมาณรวมทั้งเดือน',
-                                          'Overall Monthly Budget'),
+                                  budgetTitle,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14.5,
@@ -301,23 +304,86 @@ class _BudgetsTab extends StatelessWidget {
                           backgroundColor: barColor.withValues(alpha: 0.14),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            AppStrings.formatBaht(spent,
-                                hide: provider.hideBalances, compact: true),
-                            style: AppTheme.numericStyle.copyWith(fontSize: 12.5),
+                          Expanded(
+                            child: Text(
+                              '${AppStrings.formatBaht(spent, hide: provider.hideBalances, compact: true)} / ${AppStrings.formatBaht(budget.monthlyLimit, hide: provider.hideBalances, compact: true)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.numericStyle.copyWith(
+                                fontSize: 12.5,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.lightTextSecondary,
+                              ),
+                            ),
                           ),
-                          Text(
-                            AppStrings.formatBaht(budget.monthlyLimit,
-                                hide: provider.hideBalances, compact: true),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.lightTextSecondary,
+                          const SizedBox(width: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () async {
+                              await provider.setWidgetBudgetId(budget.id);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    s.t(
+                                      'แสดงงบ "$budgetTitle" บน Widget แล้ว',
+                                      'Pinned "$budgetTitle" to Widget',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isPinnedOnWidget
+                                    ? mint.bg
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isPinnedOnWidget
+                                      ? mint.border
+                                      : borderColor,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isPinnedOnWidget
+                                        ? Icons.widgets_rounded
+                                        : Icons.widgets_outlined,
+                                    size: 13.5,
+                                    color: isPinnedOnWidget
+                                        ? mint.ink
+                                        : (isDark
+                                            ? AppColors.darkTextSecondary
+                                            : AppColors.lightTextSecondary),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isPinnedOnWidget
+                                        ? s.t('แสดงบน Widget', 'On Widget')
+                                        : s.t('โชว์บน Widget', 'Pin to Widget'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isPinnedOnWidget
+                                          ? mint.ink
+                                          : (isDark
+                                              ? AppColors.darkTextSecondary
+                                              : AppColors.lightTextSecondary),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],

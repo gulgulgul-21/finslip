@@ -80,6 +80,7 @@ class MainActivity : FlutterFragmentActivity() {
                         putString("budgetLeftLabel", call.argument<String>("budgetLeftLabel") ?: "")
                         putString("budgetRightLabel", call.argument<String>("budgetRightLabel") ?: "")
                         putInt("budgetPercent", call.argument<Int>("budgetPercent") ?: 0)
+                        putBoolean("isOverBudget", call.argument<Boolean>("isOverBudget") ?: false)
                         putString("investLabel", call.argument<String>("investLabel") ?: "พอร์ตลงทุน")
                         putString("investAmount", call.argument<String>("investAmount") ?: "฿0")
                         putString("investFxLabel", call.argument<String>("investFxLabel") ?: "")
